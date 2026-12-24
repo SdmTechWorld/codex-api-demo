@@ -61,6 +61,8 @@ to PostgreSQL at startup. Flyway manages migrations in
 `src/main/resources/db/migration` and Hibernate validates the schema.
 V1 creates the users table. Callers must trim and lowercase email addresses
 before writing them. PostgreSQL rejects noncanonical and duplicate values.
+V2 creates tickets with optional assignees and indexes for listing and reporting.
+PostgreSQL sets both timestamps on insert and advances updated_at on row changes.
 
 Check `/actuator/health/readiness` for database availability. If PostgreSQL
 goes offline, readiness returns HTTP 503 while `/actuator/health/liveness`

@@ -13,33 +13,14 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
-import org.springframework.context.annotation.Bean;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
-import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-@SpringBootTest(properties = {
-        "spring.profiles.active=test",
-        "spring.flyway.locations=classpath:db/migration,classpath:probe"
-})
-class PersistenceTest {
-    @TestConfiguration(proxyBeanMethods = false)
-    static class Database {
-        @Bean
-        @ServiceConnection
-        PostgreSQLContainer postgres() {
-            return new PostgreSQLContainer("postgres:17.12-alpine");
-        }
-    }
-
+class PersistenceTest extends PostgresTestSupport {
     @PersistenceContext
     private EntityManager entityManager;
 
@@ -51,14 +32,6 @@ class PersistenceTest {
         assertThat(entityManager.createNativeQuery("select id from persistence_probe")
                 .getSingleResult()).isEqualTo(42);
     }
-
-    @Autowired
-    private JdbcTemplate jdbc;
-
-    private static final String INSERT_USER = """
-            INSERT INTO users (name, email, password_hash, role)
-            VALUES (?, ?, ?, ?)
-            """;
 
     @ParameterizedTest
     @ValueSource(strings = {"CUSTOMER", "AGENT", "ADMIN"})
