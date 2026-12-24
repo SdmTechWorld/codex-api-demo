@@ -68,6 +68,28 @@ class CommentMigrationTest extends PostgresTestSupport {
     }
 
     @Test
+    void indexesTicketConversationsByTimeThenId() {
+        var indexes = jdbc.queryForList("""
+                SELECT indexdef FROM pg_indexes
+                WHERE schemaname = current_schema() AND tablename = 'comments'
+                """, String.class);
+        assertThat(indexes).anyMatch(definition ->
+                definition.endsWith("USING btree (ticket_id, created_at, id)"));
+    }
+
+    @Test
+    void requiresTicket() {
+        assertThatThrownBy(() -> comment(null, author, "Reply"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void requiresAuthor() {
+        assertThatThrownBy(() -> comment(ticket, null, "Reply"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
     void rejectsUnknownTicket() {
         assertThatThrownBy(() -> comment(UUID.randomUUID(), author, "Reply"))
                 .isInstanceOf(DataIntegrityViolationException.class);
