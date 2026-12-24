@@ -2,12 +2,15 @@ package com.sdmtechworld.ticketmanager;
 
 import java.time.OffsetDateTime;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -61,12 +64,13 @@ class PersistenceTest {
     @ValueSource(strings = {"CUSTOMER", "AGENT", "ADMIN"})
     @Transactional
     void generatesUserIdAndCreationTime(String role) {
-        jdbc.update(INSERT_USER, "Sam", "sam@example.org", "test-hash", role);
-        jdbc.queryForObject("SELECT id, created_at FROM users WHERE email = ?", (rs, row) -> {
-            assertThat(rs.getObject("id", UUID.class)).isNotNull();
-            assertThat(rs.getObject("created_at", OffsetDateTime.class)).isNotNull();
-            return rs.getRow();
-        }, "sam@example.org");
+        record Generated(UUID id, OffsetDateTime createdAt) {}
+        var generated = jdbc.queryForObject(INSERT_USER + " RETURNING id, created_at",
+                (rs, row) -> new Generated(rs.getObject("id", UUID.class),
+                        rs.getObject("created_at", OffsetDateTime.class)),
+                "N".repeat(100), "a".repeat(242) + "@example.org", "test-hash", role);
+        assertThat(generated.id()).isNotNull();
+        assertThat(generated.createdAt()).isNotNull();
     }
 
     @Test
@@ -77,18 +81,26 @@ class PersistenceTest {
                 .isInstanceOf(DuplicateKeyException.class);
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"Sam@example.org", " sam@example.org", "sam@example.org\t", ""})
-    @Transactional
-    void requiresNormalizedEmail(String email) {
-        assertThatThrownBy(() -> jdbc.update(INSERT_USER, "Sam", email, "test-hash", "CUSTOMER"))
-                .isInstanceOf(DataIntegrityViolationException.class);
+    static Stream<Arguments> invalidUsers() {
+        String email = "sam@example.org";
+        return Stream.of(
+                Arguments.of("Sam", "Sam@example.org", "hash", "CUSTOMER"),
+                Arguments.of("Sam", " " + email, "hash", "CUSTOMER"),
+                Arguments.of("Sam", email + "\t", "hash", "CUSTOMER"),
+                Arguments.of("Sam", "", "hash", "CUSTOMER"),
+                Arguments.of("Sam", "a".repeat(243) + "@example.org", "hash", "CUSTOMER"),
+                Arguments.of("Sam", email, "hash", "OWNER"),
+                Arguments.of("Sam", email, "  ", "CUSTOMER"),
+                Arguments.of("Sam", email, null, "CUSTOMER"),
+                Arguments.of("\t", email, "hash", "CUSTOMER"),
+                Arguments.of("N".repeat(101), email, "hash", "CUSTOMER"));
     }
 
-    @Test
+    @ParameterizedTest
+    @MethodSource("invalidUsers")
     @Transactional
-    void rejectsUnknownRole() {
-        assertThatThrownBy(() -> jdbc.update(INSERT_USER, "Sam", "sam@example.org", "test-hash", "OWNER"))
+    void rejectsInvalidUser(String name, String email, String hash, String role) {
+        assertThatThrownBy(() -> jdbc.update(INSERT_USER, name, email, hash, role))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 }
