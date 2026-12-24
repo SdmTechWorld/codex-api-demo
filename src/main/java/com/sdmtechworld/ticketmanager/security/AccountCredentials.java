@@ -15,16 +15,34 @@ public final class AccountCredentials {
 
     private AccountCredentials() {}
 
+    public static class InvalidField extends IllegalArgumentException {
+        private final String field;
+
+        public InvalidField(String field, String message) {
+            super(message);
+            this.field = field;
+        }
+
+        public String field() {
+            return field;
+        }
+    }
+
     public record Identity(@NotBlank String name, @NotBlank @Email String email) {
         public Identity {
-            name = name.strip();
-            email = email.strip().toLowerCase(Locale.ROOT);
+            name = name == null ? "" : name.strip();
+            email = email == null ? "" : email.strip().toLowerCase(Locale.ROOT);
         }
 
         public void validate(Validator validator) {
-            if (!validator.validate(this).isEmpty() || name.codePointCount(0, name.length()) > 100
+            if (!validator.validateProperty(this, "name").isEmpty() || name.indexOf(0) >= 0
+                    || name.codePointCount(0, name.length()) > 100) {
+                throw new InvalidField("name", "Use a name of 1 to 100 characters");
+            }
+            if (!validator.validateProperty(this, "email").isEmpty() || email.indexOf(0) >= 0
+                    || email.codePoints().anyMatch(Character::isWhitespace)
                     || email.codePointCount(0, email.length()) > 254) {
-                throw new IllegalArgumentException("Invalid name or email address");
+                throw new InvalidField("email", "Use a valid email address of at most 254 characters");
             }
         }
     }
@@ -34,7 +52,7 @@ public final class AccountCredentials {
         if (Character.codePointCount(password, 0, password.length) < 12
                 || input.codePoints().allMatch(Character::isWhitespace)
                 || StandardCharsets.UTF_8.encode(input.duplicate()).remaining() > 72) {
-            throw new IllegalArgumentException("Use a nonblank password of at least 12 characters and at most 72 UTF-8 bytes");
+            throw new InvalidField("password", "Use a nonblank password of at least 12 characters and at most 72 UTF-8 bytes");
         }
         return BCRYPT.encode(input);
     }
