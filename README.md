@@ -28,8 +28,9 @@ See [AGENTS.md](AGENTS.md) for development conventions.
 
 ## Local PostgreSQL
 
-With Docker Compose v2 installed, set POSTGRES_DB, POSTGRES_USER and POSTGRES_PASSWORD
-in your shell or an ignored .env file. Use a unique local password. Run
+Copy [.env.example](.env.example) to an ignored `.env` file if you don't already
+have one. Set a unique local password and review the database and user names.
+Docker Compose v2 reads this file automatically. Run
 `docker compose up -d --wait db` to start PostgreSQL on 127.0.0.1:5432.
 Run `docker compose down` to stop it and retain the data. Initialization
 settings apply only when the data volume is empty.
@@ -37,3 +38,21 @@ settings apply only when the data volume is empty.
 With port 5432 free, run `./scripts/test-db` using a POSIX shell and OpenSSL.
 It creates a temporary Compose project, verifies persistence across container
 recreation and removes its own volume on exit.
+
+## Spring database profiles
+
+The default profile still runs without credentials. To use a database profile,
+set POSTGRES_DB, POSTGRES_USER and POSTGRES_PASSWORD in the Java process
+environment, for example in your IDE run configuration. Match the values in
+`.env`. Spring does not automatically load Compose's `.env` file.
+
+| SPRING_PROFILES_ACTIVE | Run Java from | PostgreSQL host and port |
+|---|---|---|
+| local | Host machine or IDE | localhost:5432 |
+| compose | Container on the Compose network | db:5432 |
+
+Select only one database profile. With those variables exported, run
+`java -jar target/ticket-manager-0.0.1-SNAPSHOT.jar --spring.profiles.active=local`
+on the host. Both profiles validate the settings at startup and configure
+Spring datasource properties. The PostgreSQL driver and persistence layer
+arrive in P2-01. A successful startup currently checks configuration only.
