@@ -65,6 +65,10 @@ public class User {
         return passwordHash;
     }
 
+    void changeRole(Role role) {
+        this.role = role;
+    }
+
     public Role getRole() {
         return role;
     }

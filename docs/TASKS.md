@@ -28,7 +28,7 @@ Work in phase order unless dependencies are already met. Each task includes its 
 - [x] P3-02 Implement customer registration with BCrypt, email validation and duplicate handling.
 - [x] P3-03 Implement login, expiring signed JWTs and validation of signature, issuer and expiry.
 - [x] P3-04 Configure route protection and GET /auth/me. Test missing, invalid and expired tokens.
-- [ ] P3-05 Implement admin-only user listing and role management. Test privilege escalation attempts.
+- [x] P3-05 Implement admin-only user listing and role management. Test privilege escalation attempts.
 
 **Done when** registration, login and profile lookup work and authorization tests distinguish 401 from 403.
 

@@ -8,4 +8,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface TicketRepository extends JpaRepository<Ticket, UUID> {
     Page<Ticket> findByCreatedById(UUID creatorId, Pageable pageable);
+
+    boolean existsByAssignedToId(UUID userId);
 }
