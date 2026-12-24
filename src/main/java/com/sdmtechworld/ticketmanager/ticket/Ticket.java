@@ -66,6 +66,11 @@ public class Ticket {
         this.priority = priority == null ? Priority.MEDIUM : priority;
     }
 
+    void updateDetails(String title, String description) {
+        this.title = title;
+        this.description = description;
+    }
+
     public void assignTo(User assignee) {
         this.assignedTo = assignee;
     }

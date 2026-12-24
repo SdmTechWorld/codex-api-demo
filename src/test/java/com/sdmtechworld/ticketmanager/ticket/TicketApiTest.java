@@ -217,4 +217,91 @@ class TicketApiTest extends PostgresTestSupport {
         assertThat(get(null, "/api/v1/tickets").statusCode()).isEqualTo(401);
         assertThat(get(null, "/api/v1/tickets/" + UUID.randomUUID()).statusCode()).isEqualTo(401);
     }
+
+    private static final String EDIT = """
+            {"title":" Revised ","description":" New details "}
+            """;
+
+    private HttpResponse<String> put(String token, UUID id, String body) throws Exception {
+        var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/tickets/" + id))
+                .header("Content-Type", "application/json").PUT(HttpRequest.BodyPublishers.ofString(body));
+        if (token != null) {
+            request.header("Authorization", "Bearer " + token);
+        }
+        try (var client = HttpClient.newHttpClient()) {
+            return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
+        }
+    }
+
+    private TicketResponse stored(UUID id) {
+        return TicketResponse.from(tickets.findById(id).orElseThrow());
+    }
+
+    private UUID ownTicket() {
+        return tickets.save(new Ticket("Original", "Details", users.findById(creatorId).orElseThrow(),
+                Priority.CRITICAL)).getId();
+    }
+
+    @ParameterizedTest
+    @EnumSource(Role.class)
+    void editsOnlyDetailsAsOpenTicketOwnerOrStaff(Role role) throws Exception {
+        var token = authenticate(role);
+        UUID id;
+        if (role == Role.CUSTOMER) {
+            id = ownTicket();
+        } else {
+            id = anotherCustomersTicket().getId();
+            database.update("UPDATE tickets SET status = 'CLOSED', assigned_to = ? WHERE id = ?",
+                    role == Role.AGENT ? creatorId : null, id);
+        }
+        var before = stored(id);
+        var result = put(token, id, EDIT);
+        assertThat(result.statusCode()).isEqualTo(200);
+        var after = json.readValue(result.body(), TicketResponse.class);
+        assertThat(after).isEqualTo(stored(id));
+        assertThat(after.title()).isEqualTo("Revised");
+        assertThat(after.description()).isEqualTo("New details");
+        assertThat(after.updatedAt()).isAfter(before.updatedAt());
+        assertThat(after).usingRecursiveComparison().ignoringFields("title", "description", "updatedAt")
+                .isEqualTo(before);
+        assertThat(put(token, id, EDIT).statusCode()).isEqualTo(200);
+        assertThat(stored(id)).isEqualTo(after);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = TicketStatus.class, mode = EnumSource.Mode.EXCLUDE, names = "OPEN")
+    void ownerCannotEditAfterOpen(TicketStatus status) throws Exception {
+        var token = authenticate(Role.CUSTOMER);
+        var id = ownTicket();
+        database.update("UPDATE tickets SET status = ? WHERE id = ?", status.name(), id);
+        var before = stored(id);
+        assertThat(put(token, id, EDIT).statusCode()).isEqualTo(403);
+        assertThat(stored(id)).isEqualTo(before);
+    }
+
+    @Test
+    void hidesOtherCustomersTicketsOnEdit() throws Exception {
+        var token = authenticate(Role.CUSTOMER);
+        var id = anotherCustomersTicket().getId();
+        var before = stored(id);
+        assertThat(put(null, id, EDIT).statusCode()).isEqualTo(401);
+        assertThat(put(token, id, EDIT).statusCode()).isEqualTo(404);
+        assertThat(put(token, UUID.randomUUID(), EDIT).statusCode()).isEqualTo(404);
+        assertThat(stored(id)).isEqualTo(before);
+    }
+
+    @Test
+    void rejectsIncompleteAndProtectedEditsEvenForAdmins() throws Exception {
+        var token = authenticate(Role.ADMIN);
+        var id = ownTicket();
+        var before = stored(id);
+        for (var field : List.of("id", "priority", "status", "createdBy", "assignedTo", "createdAt", "updatedAt")) {
+            var body = EDIT.replace("}", ",\"" + field + "\":null}");
+            assertThat(put(token, id, body).statusCode()).as(field).isEqualTo(400);
+        }
+        for (var body : List.of("{\"title\":\"Only\"}", "{\"description\":\"Only\"}", EDIT.replace("Revised", ""))) {
+            assertThat(put(token, id, body).statusCode()).isEqualTo(400);
+        }
+        assertThat(stored(id)).isEqualTo(before);
+    }
 }
