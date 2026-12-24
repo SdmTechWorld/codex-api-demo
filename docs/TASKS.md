@@ -35,7 +35,7 @@ Work in phase order unless dependencies are already met. Each task includes its 
 ## 4. Ticket CRUD
 
 - [x] P4-01 Define request and response DTOs, validation limits and the four priority values.
-- [ ] P4-02 Create OPEN tickets with the authenticated creator and return 201 with a Location header.
+- [x] P4-02 Create OPEN tickets with the authenticated creator and return 201 with a Location header.
 - [ ] P4-03 Implement list and detail queries scoped to customer ownership or staff access.
 - [ ] P4-04 Specify edit permissions and implement detail updates without changing protected fields.
 - [ ] P4-05 Specify deletion and comment retention rules. Implement admin-only deletion.

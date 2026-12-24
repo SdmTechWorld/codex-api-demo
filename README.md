@@ -163,3 +163,26 @@ An invalid request returns 400 and an unknown user ID returns 404.
 A change that would remove the last administrator or move an assigned
 agent to a different role returns 409. Reassign or unassign all tickets
 before changing that agent's role.
+
+## Create a ticket
+
+Any authenticated user can send `POST /api/v1/tickets` with a bearer token
+and a JSON body.
+
+```json
+{
+  "title": "Dashboard unavailable",
+  "description": "The dashboard returns HTTP 500.",
+  "priority": "HIGH"
+}
+```
+
+Title and description are required and limited to 150 and 5,000 Unicode
+code points respectively after trimming. Omit priority for MEDIUM or provide
+LOW, MEDIUM, HIGH or CRITICAL. The API rejects client-supplied ownership,
+assignment and status fields.
+
+A successful request returns HTTP 201 and `Location: /api/v1/tickets/{id}`.
+The [response](docs/specs/05-ticket-management.md) identifies the caller as
+creator. The ticket starts OPEN and unassigned, with matching timestamps.
+Invalid input returns 400 and missing or invalid credentials return 401.
