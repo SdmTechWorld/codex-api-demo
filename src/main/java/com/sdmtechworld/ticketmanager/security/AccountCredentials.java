@@ -28,10 +28,20 @@ public final class AccountCredentials {
         }
     }
 
+    public static String normalizeEmail(String email) {
+        return email == null ? "" : email.strip().toLowerCase(Locale.ROOT);
+    }
+
+    public static boolean matches(String password, String hash) {
+        return password != null && password.length() <= 72
+                && password.getBytes(StandardCharsets.UTF_8).length <= 72
+                && BCRYPT.matches(password, hash);
+    }
+
     public record Identity(@NotBlank String name, @NotBlank @Email String email) {
         public Identity {
             name = name == null ? "" : name.strip();
-            email = email == null ? "" : email.strip().toLowerCase(Locale.ROOT);
+            email = normalizeEmail(email);
         }
 
         public void validate(Validator validator) {
