@@ -91,6 +91,9 @@ class UserManagementTest extends PostgresTestSupport {
     @Test
     void listsPublicFieldsInIdOrderWithStableTotals() throws Exception {
         var bearer = token(admin);
+        var defaults = json.readTree(send(request(bearer, "").build(), 200));
+        assertThat(defaults.get("page").asInt()).isZero();
+        assertThat(defaults.get("size").asInt()).isEqualTo(20);
         var ids = jdbc.queryForList("SELECT id::text FROM users ORDER BY id", String.class);
         var page = json.readTree(send(request(bearer, "?page=1&size=2").build(), 200));
         assertThat(page.get("page").asInt()).isOne();
@@ -110,6 +113,8 @@ class UserManagementTest extends PostgresTestSupport {
         for (String query : List.of("page=-1", "size=0", "size=101", "page=a", "size=1&size=2", "sort=id")) {
             send(request(bearer, "?" + query).build(), 400);
         }
+        send(request(bearer, "/not-a-uuid/role").header("Content-Type", "application/json")
+                .method("PATCH", HttpRequest.BodyPublishers.ofString("{\"role\":\"ADMIN\"}")).build(), 400);
         send(patch(bearer, UUID.randomUUID(), "AGENT"), 404);
         send(patch(bearer, customer, "OWNER"), 400);
         for (String body : List.of("{}", "{\"role\":1}", "{\"role\":\"ADMIN\",\"name\":\"x\"}")) {
@@ -147,6 +152,15 @@ class UserManagementTest extends PostgresTestSupport {
         assertThat(jdbc.queryForObject("SELECT role FROM users WHERE id = ?", String.class, agent)).isEqualTo("AGENT");
         assertThat(jdbc.queryForObject("SELECT assigned_to FROM tickets WHERE created_by = ?", UUID.class, customer))
                 .isEqualTo(agent);
+    }
+
+    @Test
+    void competingAdminsCannotDemoteEachOtherAfterLosingAuthority() {
+        UUID other = create("ADMIN");
+        var first = client.sendAsync(patch(token(admin), other, "AGENT"), HttpResponse.BodyHandlers.discarding());
+        var second = client.sendAsync(patch(token(other), admin, "CUSTOMER"), HttpResponse.BodyHandlers.discarding());
+        assertThat(List.of(first.join().statusCode(), second.join().statusCode())).containsExactlyInAnyOrder(200, 403);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM users WHERE role = 'ADMIN'", Integer.class)).isOne();
     }
 
     @Test
