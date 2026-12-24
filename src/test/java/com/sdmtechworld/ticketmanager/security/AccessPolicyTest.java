@@ -12,7 +12,15 @@ import com.sdmtechworld.ticketmanager.ticket.TicketStatus;
 import com.sdmtechworld.ticketmanager.user.Role;
 import com.sdmtechworld.ticketmanager.user.User;
 
-import static com.sdmtechworld.ticketmanager.security.AccessPolicy.Action.*;
+import static com.sdmtechworld.ticketmanager.security.AccessPolicy.Action.ADD_COMMENT;
+import static com.sdmtechworld.ticketmanager.security.AccessPolicy.Action.CHANGE_ROLE;
+import static com.sdmtechworld.ticketmanager.security.AccessPolicy.Action.CREATE_TICKET;
+import static com.sdmtechworld.ticketmanager.security.AccessPolicy.Action.DELETE_TICKET;
+import static com.sdmtechworld.ticketmanager.security.AccessPolicy.Action.EDIT_DETAILS;
+import static com.sdmtechworld.ticketmanager.security.AccessPolicy.Action.LIST_USERS;
+import static com.sdmtechworld.ticketmanager.security.AccessPolicy.Action.READ_COMMENTS;
+import static com.sdmtechworld.ticketmanager.security.AccessPolicy.Action.READ_OWN_PROFILE;
+import static com.sdmtechworld.ticketmanager.security.AccessPolicy.Action.READ_TICKET;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -44,6 +52,21 @@ class AccessPolicyTest {
         assertThat(permissions(actor(Role.AGENT), ticket)).isEqualTo(
                 EnumSet.complementOf(EnumSet.of(DELETE_TICKET, LIST_USERS, CHANGE_ROLE)));
         assertThat(permissions(actor(Role.ADMIN), ticket)).isEqualTo(EnumSet.allOf(Action.class));
+    }
+
+    @Test
+    void failsClosedForMissingTicketOrUnpersistedActor() {
+        var admin = actor(Role.ADMIN);
+        assertThat(permissions(admin, null)).doesNotContain(READ_TICKET, READ_COMMENTS, ADD_COMMENT, EDIT_DETAILS);
+        assertThat(permissions(new User("Admin", "admin@example.org", "hash", Role.ADMIN), null)).isEmpty();
+    }
+
+    @Test
+    void acceptsExactPasswordLimitsAndSaltsEachHash() {
+        String minimum = "a".repeat(12);
+        String first = AccountCredentials.hash(minimum.toCharArray());
+        assertThat(AccountCredentials.hash(minimum.toCharArray())).isNotEqualTo(first);
+        assertThat(AccountCredentials.hash("é".repeat(36).toCharArray())).isNotBlank();
     }
 
     @Test
