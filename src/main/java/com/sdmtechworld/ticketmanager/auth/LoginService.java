@@ -23,7 +23,6 @@ import com.sdmtechworld.ticketmanager.user.UserRepository;
 @ConditionalOnWebApplication
 @Profile("!default")
 class LoginService {
-    private static final long LIFETIME_SECONDS = 900;
     private final UserRepository users;
     private final JwtEncoder encoder;
     // Unknown accounts still incur the same BCrypt work.
@@ -56,10 +55,10 @@ class LoginService {
                 .audience(List.of(JwtConfiguration.AUDIENCE))
                 .subject(user.getId().toString())
                 .issuedAt(now)
-                .expiresAt(now.plusSeconds(LIFETIME_SECONDS))
+                .expiresAt(now.plus(JwtConfiguration.LIFETIME))
                 .build();
         var header = JwsHeader.with(JwtConfiguration.ALGORITHM).build();
         var token = encoder.encode(JwtEncoderParameters.from(header, claims));
-        return new TokenResponse(token.getTokenValue(), "Bearer", LIFETIME_SECONDS);
+        return new TokenResponse(token.getTokenValue(), "Bearer", JwtConfiguration.LIFETIME.toSeconds());
     }
 }

@@ -44,6 +44,8 @@ class JwtConfigurationTest {
         assertThatThrownBy(() -> otherDecoder.decode(token)).isInstanceOf(JwtException.class);
         for (var claims : List.of(expected,
                 JwtClaimsSet.from(valid).expiresAt(Instant.now().minusSeconds(1)).build(),
+                JwtClaimsSet.from(valid).expiresAt(Instant.now().plusSeconds(901)).build(),
+                JwtClaimsSet.from(valid).issuedAt(Instant.now().plusSeconds(30)).build(),
                 JwtClaimsSet.from(valid).issuer("urn:other").build(),
                 JwtClaimsSet.from(valid).audience(List.of("other")).build(),
                 JwtClaimsSet.from(valid).subject("invalid").build())) {

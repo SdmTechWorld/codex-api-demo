@@ -79,7 +79,9 @@ class LoginTest extends PostgresTestSupport {
 
     @Test
     void rejectsInvalidRequests() throws Exception {
-        assertThat(post("login", Map.of("email", EMAIL)).statusCode()).isEqualTo(400);
+        var missing = post("login", Map.of("email", EMAIL));
+        assertThat(missing.statusCode()).isEqualTo(400);
+        assertThat(json.readTree(missing.body()).at("/errors/0/field").asString()).isEqualTo("password");
         assertThat(post("login", Map.of("email", EMAIL, "password", PASSWORD, "role", "ADMIN"))
                 .statusCode()).isEqualTo(400);
     }
