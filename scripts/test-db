@@ -1,0 +1,30 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+project="tickets-test-$(openssl rand -hex 8)"
+compose() {
+    docker compose --env-file /dev/null -f compose.yaml -p "$project" "$@"
+}
+sql() {
+    compose exec -T db sh -c '
+        PGPASSWORD="$POSTGRES_PASSWORD" exec psql -h 127.0.0.1 -X -v ON_ERROR_STOP=1 \
+            -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "$1"
+    ' sh "$1"
+}
+export POSTGRES_USER=test_user POSTGRES_DB=test_tickets
+export POSTGRES_PASSWORD=''
+if error=$(compose config -q 2>&1); then
+    echo 'Compose accepted an empty password' >&2
+    exit 1
+fi
+printf '%s\n' "$error" | grep -q 'Set POSTGRES_PASSWORD'
+echo 'Missing password rejected'
+POSTGRES_PASSWORD=$(openssl rand -hex 24)
+trap 'compose down -v' EXIT
+compose up -d --wait --wait-timeout 90 db
+test "$(compose port db 5432)" = '127.0.0.1:5432'
+sql 'CREATE TABLE probe(id integer); INSERT INTO probe VALUES (42)'
+compose down
+compose up -d --wait --wait-timeout 90 db
+test "$(sql 'SELECT id FROM probe')" = 42
+echo 'Database retained the test row across container recreation'
