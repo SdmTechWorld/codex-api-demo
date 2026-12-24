@@ -1,4 +1,4 @@
-package com.sdmtechworld.ticketmanager;
+package com.sdmtechworld.ticketmanager.ticket;
 
 import jakarta.validation.Validator;
 import org.junit.jupiter.api.Test;
@@ -9,12 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
-import com.sdmtechworld.ticketmanager.ticket.CreateTicketRequest;
-import com.sdmtechworld.ticketmanager.ticket.Priority;
-import com.sdmtechworld.ticketmanager.ticket.Ticket;
-import com.sdmtechworld.ticketmanager.ticket.TicketRepository;
-import com.sdmtechworld.ticketmanager.ticket.TicketResponse;
-import com.sdmtechworld.ticketmanager.ticket.UpdateTicketRequest;
+import com.sdmtechworld.ticketmanager.PostgresTestSupport;
 import com.sdmtechworld.ticketmanager.user.Role;
 import com.sdmtechworld.ticketmanager.user.User;
 import com.sdmtechworld.ticketmanager.user.UserRepository;

@@ -19,7 +19,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
         "spring.profiles.active=test",
         "spring.flyway.locations=classpath:db/migration,classpath:probe"
 })
-abstract class PostgresTestSupport {
+public abstract class PostgresTestSupport {
     @DynamicPropertySource
     static void testSigningKey(DynamicPropertyRegistry properties) {
         byte[] key = new byte[32];
