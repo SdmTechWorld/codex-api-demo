@@ -146,3 +146,20 @@ each authenticated request, so changes take effect with the same token.
 A missing, invalid or expired token, or a deleted account, returns 401 with a
 Bearer challenge. An authenticated caller without the required role receives
 403. Both use `application/problem+json`. See the [permissions matrix](docs/specs/04-user-management.md).
+
+## Administrator user management
+
+Both endpoints require an administrator bearer token. Customers and agents
+receive HTTP 403. Each response exposes only the public user fields.
+
+- `GET /api/v1/users?page=0&size=20` lists users by ascending UUID. The
+  zero-based page defaults to 0 and size defaults to 20 (range 1–100).
+  The response includes items, page, size, totalElements and totalPages.
+- `PATCH /api/v1/users/{id}/role` accepts a JSON object such as
+  `{"role":"AGENT"}` and returns the updated profile. Valid roles are
+  CUSTOMER, AGENT and ADMIN. Changes take effect on the next request.
+
+An invalid request returns 400 and an unknown user ID returns 404.
+A change that would remove the last administrator or move an assigned
+agent to a different role returns 409. Reassign or unassign all tickets
+before changing that agent's role.
