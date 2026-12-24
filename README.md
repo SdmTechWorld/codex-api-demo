@@ -186,3 +186,16 @@ A successful request returns HTTP 201 and `Location: /api/v1/tickets/{id}`.
 The [response](docs/specs/05-ticket-management.md) identifies the caller as
 creator. The ticket starts OPEN and unassigned, with matching timestamps.
 Invalid input returns 400 and missing or invalid credentials return 401.
+
+## Read tickets
+
+Use a bearer token for both endpoints. Customers see tickets they created,
+even after assignment. Agents and administrators see all tickets.
+
+- `GET /api/v1/tickets?page=0&size=20` lists visible tickets newest first,
+  breaking ties by ascending UUID. The response includes `items`, `page`,
+  `size`, `totalElements` and `totalPages`. Totals count only visible tickets.
+  Page numbering starts at 0 and size defaults to 20 (range 1–100).
+  Only `page` and `size` are supported. Invalid or repeated parameters return 400.
+- `GET /api/v1/tickets/{id}` follows the creation response's `Location`.
+  A malformed UUID returns 400. Missing and hidden tickets both return 404.

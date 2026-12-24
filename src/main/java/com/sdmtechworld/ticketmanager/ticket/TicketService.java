@@ -1,12 +1,17 @@
 package com.sdmtechworld.ticketmanager.ticket;
 
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.context.annotation.Profile;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.sdmtechworld.ticketmanager.user.UserRepository;
+import com.sdmtechworld.ticketmanager.user.UserResponse;
 
 @Service
 @Profile("!default")
@@ -24,5 +29,24 @@ class TicketService {
         var creator = users.getReferenceById(creatorId);
         var ticket = new Ticket(request.title(), request.description(), creator, request.priority());
         return TicketResponse.from(tickets.saveAndFlush(ticket));
+    }
+
+    @Transactional(readOnly = true)
+    public Page<TicketResponse> list(UserResponse actor, int page, int size) {
+        var pageable = PageRequest.of(page, size, Sort.by(Sort.Order.desc("createdAt"), Sort.Order.asc("id")));
+        var visible = switch (actor.role()) {
+            case CUSTOMER -> tickets.findByCreatedById(actor.id(), pageable);
+            case AGENT, ADMIN -> tickets.findAll(pageable);
+        };
+        return visible.map(TicketResponse::from);
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<TicketResponse> find(UserResponse actor, UUID id) {
+        var visible = switch (actor.role()) {
+            case CUSTOMER -> tickets.findByIdAndCreatedById(id, actor.id());
+            case AGENT, ADMIN -> tickets.findById(id);
+        };
+        return visible.map(TicketResponse::from);
     }
 }
