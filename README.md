@@ -93,3 +93,19 @@ nonzero exit indicates failure. Normal application startup never provisions
 accounts. See the [role matrix](docs/specs/04-user-management.md) for access
 rules. HTTP authentication and route enforcement are scheduled for P3-03
 and P3-04.
+
+## Customer registration
+
+With PostgreSQL running, start the API using the local or compose profile.
+Send JSON to `POST /api/v1/auth/register` with exactly three string fields.
+
+| Field | Rules |
+|---|---|
+| name | 1–100 characters after trimming |
+| email | Valid address of at most 254 characters, trimmed and lowercased |
+| password | At least 12 characters, at most 72 UTF-8 bytes, nonblank. Spaces are preserved. |
+
+A successful request returns HTTP 201 with id, name, email, role and createdAt.
+The role is always CUSTOMER. Invalid input, including a supplied role, returns
+400. A duplicate normalized email returns 409 even for simultaneous requests.
+Registration does not issue a token. See the [authentication contract](docs/specs/03-authentication.md).
