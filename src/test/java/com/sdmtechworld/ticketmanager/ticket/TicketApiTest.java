@@ -33,7 +33,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = "spring.profiles.active=test")
-class TicketCreationTest extends PostgresTestSupport {
+class TicketApiTest extends PostgresTestSupport {
     @LocalServerPort
     private int port;
     @Autowired
@@ -47,6 +47,7 @@ class TicketCreationTest extends PostgresTestSupport {
     @Autowired
     private JsonMapper json;
     private UUID creatorId;
+    private User other;
 
     private String authenticate(Role role) {
         creatorId = users.save(new User("Sam", "creator@example.org", "test-hash", role)).getId();
@@ -60,6 +61,10 @@ class TicketCreationTest extends PostgresTestSupport {
 
     @AfterEach
     void cleanup() {
+        if (other != null) {
+            database.update("DELETE FROM tickets WHERE created_by = ?", other.getId());
+            users.delete(other);
+        }
         if (creatorId != null) {
             database.update("DELETE FROM tickets WHERE created_by = ?", creatorId);
             users.deleteById(creatorId);
@@ -80,7 +85,8 @@ class TicketCreationTest extends PostgresTestSupport {
     @ParameterizedTest
     @EnumSource(Role.class)
     void createsAnOpenUnassignedTicketForTheCaller(Role role) throws Exception {
-        var response = post(authenticate(role), """
+        var token = authenticate(role);
+        var response = post(token, """
                 {"title":" Login ","description":" Timeout "}
                 """);
         assertThat(response.statusCode()).isEqualTo(201);
@@ -93,6 +99,9 @@ class TicketCreationTest extends PostgresTestSupport {
         assertThat(body.createdAt()).isNotNull().isEqualTo(body.updatedAt());
         assertThat(body.title()).isEqualTo("Login");
         assertThat(body.description()).isEqualTo("Timeout");
+        var detail = get(token, response.headers().firstValue("Location").orElseThrow());
+        assertThat(detail.statusCode()).isEqualTo(200);
+        assertThat(json.readValue(detail.body(), TicketResponse.class)).isEqualTo(body);
         var saved = tickets.findById(body.id()).orElseThrow();
         assertThat(TicketResponse.from(saved)).isEqualTo(body);
     }
@@ -142,5 +151,70 @@ class TicketCreationTest extends PostgresTestSupport {
         assertThat(response.statusCode()).isEqualTo(400);
         assertThat(response.body()).contains("\"errors\"", "\"title\"", "\"description\"").doesNotContain("a".repeat(100));
         assertThat(tickets.count()).isEqualTo(before);
+    }
+
+    private HttpResponse<String> get(String token, String path) throws Exception {
+        var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path));
+        if (token != null) {
+            request.header("Authorization", "Bearer " + token);
+        }
+        try (var client = HttpClient.newHttpClient()) {
+            return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
+        }
+    }
+
+    private Ticket anotherCustomersTicket() {
+        other = users.save(new User("Lee", "other@example.org", "test-hash", Role.CUSTOMER));
+        return tickets.save(new Ticket("Private", "Details", other, Priority.HIGH));
+    }
+
+    @Test
+    void scopesBeforeCountingAndPagingAndHidesDetails() throws Exception {
+        var token = authenticate(Role.CUSTOMER);
+        var own = tickets.save(new Ticket("Mine", "Details", users.findById(creatorId).orElseThrow(), Priority.LOW));
+        var hidden = anotherCustomersTicket();
+        var first = get(token, "/api/v1/tickets?size=1");
+        assertThat(first.statusCode()).isEqualTo(200);
+        var page = json.readValue(first.body(), TicketController.TicketPage.class);
+        assertThat(page.items()).extracting(TicketResponse::id).containsExactly(own.getId());
+        assertThat(page.totalElements()).isOne();
+        assertThat(page.totalPages()).isOne();
+        var next = get(token, "/api/v1/tickets?page=1&size=1");
+        assertThat(json.readValue(next.body(), TicketController.TicketPage.class))
+                .isEqualTo(new TicketController.TicketPage(List.of(), 1, 1, 1, 1));
+        for (var id : List.of(hidden.getId(), UUID.randomUUID())) {
+            var response = get(token, "/api/v1/tickets/" + id);
+            assertThat(response.statusCode()).isEqualTo(404);
+            assertThat(response.headers().firstValue("Content-Type").orElseThrow())
+                    .startsWith("application/problem+json");
+            assertThat(json.readTree(response.body()).get("detail").asString()).isEqualTo("Ticket not found.");
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Role.class, names = {"ADMIN", "AGENT"})
+    void staffSeeOtherCustomersTickets(Role role) throws Exception {
+        var token = authenticate(role);
+        var ticket = anotherCustomersTicket();
+        var list = get(token, "/api/v1/tickets");
+        assertThat(list.statusCode()).isEqualTo(200);
+        var page = json.readValue(list.body(), TicketController.TicketPage.class);
+        assertThat(page.page()).isZero();
+        assertThat(page.size()).isEqualTo(20);
+        assertThat(page.items()).extracting(TicketResponse::id).contains(ticket.getId());
+        var detail = get(token, "/api/v1/tickets/" + ticket.getId());
+        assertThat(detail.statusCode()).isEqualTo(200);
+        assertThat(json.readValue(detail.body(), TicketResponse.class).createdBy()).isEqualTo(other.getId());
+    }
+
+    @Test
+    void rejectsInvalidReadRequests() throws Exception {
+        var token = authenticate(Role.CUSTOMER);
+        for (var suffix : List.of("/bad", "/1-2-3-4-5", "?page=-1", "?page=2147483647",
+                "?size=0", "?size=101", "?size=1&size=2", "?createdBy=other")) {
+            assertThat(get(token, "/api/v1/tickets" + suffix).statusCode()).as(suffix).isEqualTo(400);
+        }
+        assertThat(get(null, "/api/v1/tickets").statusCode()).isEqualTo(401);
+        assertThat(get(null, "/api/v1/tickets/" + UUID.randomUUID()).statusCode()).isEqualTo(401);
     }
 }
