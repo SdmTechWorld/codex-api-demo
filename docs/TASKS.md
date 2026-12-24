@@ -1,0 +1,82 @@
+# Ticket Manager implementation tasks
+
+Work in phase order unless dependencies are already met. Each task includes its own tests where code changes. Phase 8 covers cross-feature verification. See the [feature specifications](specs/README.md) for contracts by task ID. Checked items reflect verified work.
+
+## 1. Project foundation
+
+- [x] P1-01 Bootstrap Java 21, Spring Boot MVC, Actuator and Maven Wrapper.
+- [x] P1-02 Verify the packaged application and test GET /actuator/health over HTTP.
+- [x] P1-03 Document local startup and verify the cloud Maven helper.
+- [ ] P1-04 Add a pinned PostgreSQL Compose service with a persistent volume and readiness check.
+- [ ] P1-05 Document environment variables in .env.example and configure Spring profiles for database access.
+
+**Done when** a new checkout builds, PostgreSQL becomes healthy and the application reports UP.
+
+## 2. Persistence
+
+- [ ] P2-01 Add Spring Data JPA, the PostgreSQL driver, Flyway and PostgreSQL Testcontainers.
+- [ ] P2-02 Migrate users with UUID keys, unique normalized emails, password hashes, roles and timestamps.
+- [ ] P2-03 Migrate tickets with creator, nullable assignee, status, priority, timestamps and query indexes.
+- [ ] P2-04 Migrate comments with ticket and author references and an index for chronological retrieval.
+- [ ] P2-05 Map entities and repositories. Validate schema at startup and test constraints and relationships.
+
+**Done when** migrations run on an empty database, a restart preserves data and repository tests pass.
+
+## 3. Authentication and users
+
+- [ ] P3-01 Define CUSTOMER, AGENT and ADMIN access rules and a secure initial admin provisioning process.
+- [ ] P3-02 Implement customer registration with BCrypt, email validation and duplicate handling.
+- [ ] P3-03 Implement login, expiring signed JWTs and validation of signature, issuer and expiry.
+- [ ] P3-04 Configure route protection and GET /auth/me. Test missing, invalid and expired tokens.
+- [ ] P3-05 Implement admin-only user listing and role management. Test privilege escalation attempts.
+
+**Done when** registration, login and profile lookup work and authorization tests distinguish 401 from 403.
+
+## 4. Ticket CRUD
+
+- [ ] P4-01 Define request and response DTOs, validation limits and the four priority values.
+- [ ] P4-02 Create OPEN tickets with the authenticated creator and return 201 with a Location header.
+- [ ] P4-03 Implement list and detail queries scoped to customer ownership or staff access.
+- [ ] P4-04 Specify edit permissions and implement detail updates without changing protected fields.
+- [ ] P4-05 Specify deletion and comment retention rules. Implement admin-only deletion.
+
+**Done when** CRUD tests cover each role and a second customer cannot access another customer's tickets.
+
+## 5. Ticket workflow and comments
+
+- [ ] P5-01 Implement staff assignment and reassignment with agent eligibility checks.
+- [ ] P5-02 Enforce OPEN → IN_PROGRESS → RESOLVED → CLOSED and reopening from RESOLVED or CLOSED to OPEN.
+- [ ] P5-03 Implement staff priority updates and reject unknown values.
+- [ ] P5-04 Add comments with server-derived author and timestamp after checking ticket access.
+- [ ] P5-05 List comments in stable chronological order with the same access checks.
+
+**Done when** valid changes persist and denied or invalid changes leave tickets and comments unchanged.
+
+## 6. Search and reporting
+
+- [ ] P6-01 Add title and description search within the caller's visible tickets.
+- [ ] P6-02 Combine status, priority and assignee filters, including unassigned tickets.
+- [ ] P6-03 Add bounded pagination, allowed sort fields and a deterministic tie-breaker.
+- [ ] P6-04 Specify dashboard permissions and count tickets by status and priority.
+- [ ] P6-05 Report unassigned totals and per-agent workloads. Test empty and mixed datasets.
+
+**Done when** filters, page totals and dashboard counts match authorized fixture data.
+
+## 7. Validation and API documentation
+
+- [ ] P7-01 Audit DTO validation across endpoints and check malformed JSON and invalid identifiers.
+- [ ] P7-02 Standardize errors with ProblemDetail and centralized exception handling. Exclude sensitive details.
+- [ ] P7-03 Add OpenAPI and Swagger UI with bearer authentication and documented access rules.
+- [ ] P7-04 Document examples, error responses, filters and pagination under /api/v1.
+
+**Done when** the generated contract matches HTTP tests and Swagger UI can exercise the documented workflow.
+
+## 8. Delivery and end-to-end tests
+
+- [ ] P8-01 Exercise registration through ticket creation, assignment, comments, resolution and reopening against PostgreSQL.
+- [ ] P8-02 Verify cross-role denial, ownership isolation and migration behavior in integration tests.
+- [ ] P8-03 Run Maven verification on GitHub pull requests with Java 21 and Docker. Preserve test reports.
+- [ ] P8-04 Package a non-root application image and wire it into Compose with database readiness checks.
+- [ ] P8-05 Smoke-test a fresh Compose startup, restart with retained data and document shutdown and troubleshooting.
+
+**Done when** CI passes and a fresh deployment completes the ticket workflow using documented commands.

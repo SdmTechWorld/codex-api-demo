@@ -1,0 +1,25 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+if [ -x /workspace/.jdk/usr/lib/jvm/java-21-openjdk-amd64/bin/javac ]; then
+    export JAVA_HOME=/workspace/.jdk/usr/lib/jvm/java-21-openjdk-amd64
+fi
+export MAVEN_USER_HOME=/workspace/.m2
+mkdir -p "$MAVEN_USER_HOME"
+if [ -n "${HTTPS_PROXY:-}" ]; then
+    settings=$(mktemp)
+    trap 'rm -f "$settings"' EXIT
+    python3 - "$settings" <<'PY'
+import os, sys
+from urllib.parse import urlparse
+
+proxy = urlparse(os.environ["HTTPS_PROXY"])
+with open(sys.argv[1], "w") as settings:
+    settings.write(f"""<settings><proxies><proxy>
+        <id>cloud</id><active>true</active><protocol>http</protocol>
+        <host>{proxy.hostname}</host><port>{proxy.port or 80}</port>
+    </proxy></proxies></settings>""")
+PY
+    set -- -s "$settings" "$@"
+fi
+./mvnw -Dmaven.repo.local="$MAVEN_USER_HOME/repository" "$@"
