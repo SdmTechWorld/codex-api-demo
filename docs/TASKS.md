@@ -24,7 +24,7 @@ Work in phase order unless dependencies are already met. Each task includes its 
 
 ## 3. Authentication and users
 
-- [ ] P3-01 Define CUSTOMER, AGENT and ADMIN access rules and a secure initial admin provisioning process.
+- [x] P3-01 Define CUSTOMER, AGENT and ADMIN access rules and a secure initial admin provisioning process.
 - [ ] P3-02 Implement customer registration with BCrypt, email validation and duplicate handling.
 - [ ] P3-03 Implement login, expiring signed JWTs and validation of signature, issuer and expiry.
 - [ ] P3-04 Configure route protection and GET /auth/me. Test missing, invalid and expired tokens.

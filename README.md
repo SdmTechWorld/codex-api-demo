@@ -70,3 +70,26 @@ removes its comments. Users referenced as authors cannot be deleted.
 Check `/actuator/health/readiness` for database availability. If PostgreSQL
 goes offline, readiness returns HTTP 503 while `/actuator/health/liveness`
 continues to report process health.
+
+## Provision the first administrator
+
+Start PostgreSQL and export the three database variables described above.
+Check that they point to the intended database. From a trusted interactive
+terminal on the database host, run the packaged application once.
+
+```sh
+java -jar target/ticket-manager-0.0.1-SNAPSHOT.jar bootstrap-admin
+```
+
+The command uses the local profile and exits without starting an HTTP server.
+Enter a name, email and password at the prompts. The password prompt hides
+input. Use at least 12 characters and at most 72 UTF-8 bytes. Keep the
+password out of command arguments, environment files and shell history.
+
+The command trims the name, normalizes the email and stores a salted BCrypt
+hash. It refuses to overwrite any existing account or create a second initial
+administrator. Concurrent attempts are serialized inside PostgreSQL. A
+nonzero exit indicates failure. Normal application startup never provisions
+accounts. See the [role matrix](docs/specs/04-user-management.md) for access
+rules. HTTP authentication and route enforcement are scheduled for P3-03
+and P3-04.
