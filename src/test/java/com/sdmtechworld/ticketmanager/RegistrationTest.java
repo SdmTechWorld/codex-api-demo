@@ -75,6 +75,8 @@ class RegistrationTest extends PostgresTestSupport {
             assertThat(java.util.List.of(first.join().statusCode(), second.join().statusCode()))
                     .containsExactlyInAnyOrder(201, 409);
             var conflict = first.join().statusCode() == 409 ? first.join() : second.join();
+            assertThat(conflict.headers().firstValue("Content-Type").orElseThrow())
+                    .startsWith("application/problem+json");
             assertThat(conflict.body()).doesNotContain(PASSWORD, "password", "INSERT");
             assertThat(jdbc.queryForObject("SELECT count(*) FROM users WHERE email = ?", Integer.class, EMAIL))
                     .isOne();
@@ -87,6 +89,12 @@ class RegistrationTest extends PostgresTestSupport {
     })
     void rejectsUnexpectedFields(String field) throws Exception {
         rejects(account(EMAIL).replace("}", "," + field + "}"));
+    }
+
+    @Test
+    void rejectsNonStringFields() throws Exception {
+        rejects(account(EMAIL).replace("\" Sam \"", "true"));
+        rejects(account(EMAIL).replace("\"" + PASSWORD + "\"", "123456789012"));
     }
 
     @Test
