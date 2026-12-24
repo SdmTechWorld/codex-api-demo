@@ -1,26 +1,28 @@
-package com.sdmtechworld.ticketmanager.ticket;
-
-import java.time.Instant;
-import java.util.UUID;
+package com.sdmtechworld.ticketmanager;
 
 import jakarta.validation.Validator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
+import com.sdmtechworld.ticketmanager.ticket.CreateTicketRequest;
+import com.sdmtechworld.ticketmanager.ticket.Priority;
+import com.sdmtechworld.ticketmanager.ticket.Ticket;
+import com.sdmtechworld.ticketmanager.ticket.TicketRepository;
+import com.sdmtechworld.ticketmanager.ticket.TicketResponse;
+import com.sdmtechworld.ticketmanager.ticket.UpdateTicketRequest;
 import com.sdmtechworld.ticketmanager.user.Role;
 import com.sdmtechworld.ticketmanager.user.User;
+import com.sdmtechworld.ticketmanager.user.UserRepository;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-@SpringBootTest(properties = "spring.profiles.active=default")
-class TicketDtoTest {
+class TicketDtoTest extends PostgresTestSupport {
     @Autowired
     private JsonMapper json;
     @Autowired
@@ -89,23 +91,27 @@ class TicketDtoTest {
     }
 
     @Test
-    void serializesPublicFieldsAndUsesIdsForUsers() {
-        var owner = new User("Sam", "sam@example.org", "hash", Role.CUSTOMER);
-        var agent = new User("Lee", "lee@example.org", "hash", Role.AGENT);
-        ReflectionTestUtils.setField(owner, "id", UUID.randomUUID());
-        ReflectionTestUtils.setField(agent, "id", UUID.randomUUID());
-        var ticket = new Ticket("Login", "Timeout", owner, Priority.HIGH);
-        ReflectionTestUtils.setField(ticket, "id", UUID.randomUUID());
-        ReflectionTestUtils.setField(ticket, "createdAt", Instant.EPOCH);
-        ReflectionTestUtils.setField(ticket, "updatedAt", Instant.EPOCH.plusSeconds(30));
-        var body = json.valueToTree(TicketResponse.from(ticket));
+    @Transactional
+    void serializesPublicFieldsAndUsesIdsForUsers(@Autowired UserRepository users,
+                                                @Autowired TicketRepository tickets) {
+        var owner = users.save(new User("Sam", "sam@example.org", "hash", Role.CUSTOMER));
+        var agent = users.save(new User("Lee", "lee@example.org", "hash", Role.AGENT));
+        var ticket = tickets.saveAndFlush(new Ticket("Login", "Timeout", owner, Priority.HIGH));
+        var body = json.readTree(json.writeValueAsString(TicketResponse.from(ticket)));
         assertThat(body.propertyNames()).containsExactlyInAnyOrder("id", "title", "description", "status",
                 "priority", "createdBy", "assignedTo", "createdAt", "updatedAt");
+        assertThat(body.get("id").asString()).isEqualTo(ticket.getId().toString());
+        assertThat(body.get("title").asString()).isEqualTo("Login");
+        assertThat(body.get("description").asString()).isEqualTo("Timeout");
+        assertThat(body.get("priority").asString()).isEqualTo("HIGH");
+        assertThat(body.get("status").asString()).isEqualTo("OPEN");
         assertThat(body.get("createdBy").asString()).isEqualTo(owner.getId().toString());
         assertThat(body.get("assignedTo").isNull()).isTrue();
-        assertThat(body.get("createdAt").asString()).isEqualTo("1970-01-01T00:00:00Z");
-        assertThat(body.get("updatedAt").asString()).isEqualTo("1970-01-01T00:00:30Z");
+        assertThat(body.get("createdAt").asString()).isEqualTo(ticket.getCreatedAt().toString());
         ticket.assignTo(agent);
+        tickets.flush();
+        var updated = json.readTree(json.writeValueAsString(TicketResponse.from(ticket)));
+        assertThat(updated.get("updatedAt").asString()).isEqualTo(ticket.getUpdatedAt().toString());
         assertThat(TicketResponse.from(ticket).assignedTo()).isEqualTo(agent.getId());
     }
 }
