@@ -14,21 +14,36 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.Import;
 import org.springframework.security.oauth2.jwt.JwsHeader;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.json.JsonMapper;
 
 import com.sdmtechworld.ticketmanager.security.JwtConfiguration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+@Import(RouteSecurityTest.Probes.class)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = "spring.profiles.active=test")
 class RouteSecurityTest extends PostgresTestSupport {
+    // Exercise role checks independently of future dashboard and user controllers.
+    @TestConfiguration(proxyBeanMethods = false)
+    @RestController
+    static class Probes {
+        @GetMapping({"/api/v1/dashboard/probe", "/api/v1/users/probe"})
+        String permitted() {
+            return "allowed";
+        }
+    }
+
     private static final String ME = "/api/v1/auth/me";
     private static final String EMAIL = "profile@example.org";
     private final HttpClient client = HttpClient.newHttpClient();
@@ -95,9 +110,16 @@ class RouteSecurityTest extends PostgresTestSupport {
         var denied = get("/api/v1/users", token);
         assertThat(denied.statusCode()).isEqualTo(403);
         assertThat(json.readTree(denied.body()).get("status").asInt()).isEqualTo(403);
+        assertThat(denied.headers().firstValue("Content-Type").orElseThrow()).startsWith("application/problem+json");
+        assertThat(get("/api/v1/dashboard/probe", token).statusCode()).isEqualTo(403);
         jdbc.update("UPDATE users SET role = 'AGENT' WHERE email = ?", EMAIL);
         assertThat(json.readTree(get(ME, token).body()).get("role").asString()).isEqualTo("AGENT");
         assertThat(get("/api/v1/users", token).statusCode()).isEqualTo(403);
+        assertThat(get("/api/v1/dashboard/probe", token).statusCode()).isEqualTo(200);
+        jdbc.update("UPDATE users SET role = 'ADMIN' WHERE email = ?", EMAIL);
+        assertThat(get("/api/v1/users/probe", token).statusCode()).isEqualTo(200);
+        jdbc.update("UPDATE users SET role = 'CUSTOMER' WHERE email = ?", EMAIL);
+        assertThat(get("/api/v1/users/probe", token).statusCode()).isEqualTo(403);
         jdbc.update("DELETE FROM users WHERE email = ?", EMAIL);
         assertUnauthorized(get(ME, token));
         assertUnauthorized(send(request(ME)));
