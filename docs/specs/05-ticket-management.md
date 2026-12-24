@@ -27,7 +27,7 @@ Return 201 with Location /api/v1/tickets/{id} and a ticket like this one.
 
 - GET /tickets returns a [page](08-search-filtering.md) of visible tickets. GET /tickets/{id} returns 200 and one visible ticket.
 - PUT /tickets/{id} requires both title and description. Staff may edit any ticket. Owners with CUSTOMER role may edit only while OPEN, otherwise return 403. Return 200 with the updated ticket.
-- DELETE /tickets/{id} is admin-only. Return 204 with no body after permanent deletion of the ticket and all its comments in one transaction. Confirm this retention policy before implementation.
+- DELETE /tickets/{id} is admin-only. Return 204 with no body after permanent deletion of the ticket and all its comments in one transaction. This applies in every ticket state. Keep user accounts and unrelated conversations. Customers and agents receive 403 even for their own or missing tickets.
 
 ## Acceptance criteria
 

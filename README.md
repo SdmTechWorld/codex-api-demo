@@ -216,3 +216,15 @@ return 400 for every role.
 
 A successful edit returns 200 with the saved ticket. Changing either field
 advances `updatedAt`. Repeating the same edit leaves the timestamp unchanged.
+
+## Delete a ticket
+
+An administrator can send `DELETE /api/v1/tickets/{id}` with a bearer token
+for a ticket in any state. This permanently removes the ticket and all its
+comments in one transaction. Other tickets, their comments and user accounts
+remain intact. There is no restore endpoint.
+
+Success returns 204 with an empty body. A later GET or admin DELETE returns
+404. An invalid UUID returns 400 for administrators. Missing or invalid
+credentials return 401. Customers and agents receive 403 regardless of
+whether the ticket exists or who created it.
