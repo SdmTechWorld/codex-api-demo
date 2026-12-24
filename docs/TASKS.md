@@ -8,7 +8,7 @@ Work in phase order unless dependencies are already met. Each task includes its 
 - [x] P1-02 Verify the packaged application and test GET /actuator/health over HTTP.
 - [x] P1-03 Document local startup and verify the cloud Maven helper.
 - [x] P1-04 Add a pinned PostgreSQL Compose service with a persistent volume and readiness check.
-- [ ] P1-05 Document environment variables in .env.example and configure Spring profiles for database access.
+- [x] P1-05 Document environment variables in .env.example and configure Spring profiles for database access.
 
 **Done when** a new checkout builds, PostgreSQL becomes healthy and the application reports UP.
 
