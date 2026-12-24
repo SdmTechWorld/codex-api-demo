@@ -1,0 +1,146 @@
+package com.sdmtechworld.ticketmanager.ticket;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.oauth2.jwt.JwsHeader;
+import org.springframework.security.oauth2.jwt.JwtClaimsSet;
+import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
+import tools.jackson.databind.json.JsonMapper;
+
+import com.sdmtechworld.ticketmanager.PostgresTestSupport;
+import com.sdmtechworld.ticketmanager.security.JwtConfiguration;
+import com.sdmtechworld.ticketmanager.user.Role;
+import com.sdmtechworld.ticketmanager.user.User;
+import com.sdmtechworld.ticketmanager.user.UserRepository;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = "spring.profiles.active=test")
+class TicketCreationTest extends PostgresTestSupport {
+    @LocalServerPort
+    private int port;
+    @Autowired
+    private UserRepository users;
+    @Autowired
+    private TicketRepository tickets;
+    @Autowired
+    private JdbcTemplate database;
+    @Autowired
+    private JwtEncoder encoder;
+    @Autowired
+    private JsonMapper json;
+    private UUID creatorId;
+
+    private String authenticate(Role role) {
+        creatorId = users.save(new User("Sam", "creator@example.org", "test-hash", role)).getId();
+        var now = Instant.now();
+        var claims = JwtClaimsSet.builder().issuer(JwtConfiguration.ISSUER)
+                .audience(List.of(JwtConfiguration.AUDIENCE)).subject(creatorId.toString())
+                .issuedAt(now).expiresAt(now.plusSeconds(300)).build();
+        var header = JwsHeader.with(JwtConfiguration.ALGORITHM).build();
+        return encoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();
+    }
+
+    @AfterEach
+    void cleanup() {
+        if (creatorId != null) {
+            database.update("DELETE FROM tickets WHERE created_by = ?", creatorId);
+            users.deleteById(creatorId);
+        }
+    }
+
+    private HttpResponse<String> post(String token, String body) throws Exception {
+        var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/tickets"))
+                .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(body));
+        if (token != null) {
+            request.header("Authorization", "Bearer " + token);
+        }
+        try (var client = HttpClient.newHttpClient()) {
+            return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(Role.class)
+    void createsAnOpenUnassignedTicketForTheCaller(Role role) throws Exception {
+        var response = post(authenticate(role), """
+                {"title":" Login ","description":" Timeout "}
+                """);
+        assertThat(response.statusCode()).isEqualTo(201);
+        var body = json.readValue(response.body(), TicketResponse.class);
+        assertThat(response.headers().firstValue("Location")).contains("/api/v1/tickets/" + body.id());
+        assertThat(body.createdBy()).isEqualTo(creatorId);
+        assertThat(body.status()).isEqualTo(TicketStatus.OPEN);
+        assertThat(body.priority()).isEqualTo(Priority.MEDIUM);
+        assertThat(body.assignedTo()).isNull();
+        assertThat(body.createdAt()).isNotNull().isEqualTo(body.updatedAt());
+        assertThat(body.title()).isEqualTo("Login");
+        assertThat(body.description()).isEqualTo("Timeout");
+        var saved = tickets.findById(body.id()).orElseThrow();
+        assertThat(TicketResponse.from(saved)).isEqualTo(body);
+    }
+
+    @Test
+    void acceptsExplicitPriority() throws Exception {
+        var response = post(authenticate(Role.CUSTOMER), """
+                {"title":"Login","description":"Timeout","priority":"CRITICAL"}
+                """);
+        assertThat(response.statusCode()).isEqualTo(201);
+        var body = json.readValue(response.body(), TicketResponse.class);
+        assertThat(body.priority()).isEqualTo(Priority.CRITICAL);
+        assertThat(tickets.findById(body.id()).orElseThrow().getPriority()).isEqualTo(Priority.CRITICAL);
+    }
+
+    @Test
+    void requiresAuthentication() throws Exception {
+        long before = tickets.count();
+        String payload = "{\"title\":\"T\",\"description\":\"D\"}";
+        assertThat(post(null, payload).statusCode()).isEqualTo(401);
+        assertThat(post("invalid", payload).statusCode()).isEqualTo(401);
+        assertThat(tickets.count()).isEqualTo(before);
+    }
+
+    @Test
+    void rejectsMalformedJsonWithoutWriting() throws Exception {
+        long before = tickets.count();
+        assertThat(post(authenticate(Role.CUSTOMER), "{").statusCode()).isEqualTo(400);
+        assertThat(tickets.count()).isEqualTo(before);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"\"status\":\"CLOSED\"", "\"createdBy\":\"00000000-0000-0000-0000-000000000001\"",
+            "\"assignedTo\":null", "\"priority\":null", "\"priority\":1", "\"priority\":\"URGENT\""})
+    void rejectsInvalidOrProtectedFields(String field) throws Exception {
+        long before = tickets.count();
+        var response = post(authenticate(Role.CUSTOMER), "{\"title\":\"T\",\"description\":\"D\"," + field + "}");
+        assertThat(response.statusCode()).isEqualTo(400);
+        assertThat(response.headers().firstValue("Content-Type").orElseThrow()).startsWith("application/problem+json");
+        assertThat(tickets.count()).isEqualTo(before);
+    }
+
+    @Test
+    void reportsTextValidationErrorsWithoutWriting() throws Exception {
+        long before = tickets.count();
+        var response = post(authenticate(Role.AGENT), "{\"title\":\"  \",\"description\":\"" + "a".repeat(5001) + "\"}");
+        assertThat(response.statusCode()).isEqualTo(400);
+        assertThat(response.body()).contains("\"errors\"", "\"title\"", "\"description\"").doesNotContain("a".repeat(100));
+        assertThat(tickets.count()).isEqualTo(before);
+    }
+}
