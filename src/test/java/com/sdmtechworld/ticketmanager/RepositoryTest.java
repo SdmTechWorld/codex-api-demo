@@ -10,6 +10,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.json.JsonMapper;
 
 import com.sdmtechworld.ticketmanager.comment.Comment;
 import com.sdmtechworld.ticketmanager.comment.CommentRepository;
@@ -92,12 +93,21 @@ class RepositoryTest extends PostgresTestSupport {
     }
 
     @Test
+    void excludesPasswordHashFromJson(@Autowired JsonMapper mapper) {
+        var user = new User("Sam", "sam@example.org", "private-hash", Role.CUSTOMER);
+        assertThat(mapper.writeValueAsString(user)).contains("sam@example.org")
+                .doesNotContain("passwordHash", "private-hash");
+    }
+
+    @Test
     void failedCommentRollsBackUserAndTicket(@Autowired TransactionTemplate transactions) {
+        long initialTicketCount = tickets.count();
         assertThatThrownBy(() -> transactions.executeWithoutResult(status -> {
             var owner = users.save(new User("Sam", "rollback@example.org", "hash", Role.CUSTOMER));
             var ticket = tickets.saveAndFlush(new Ticket("Login", "Timeout", owner, Priority.LOW));
             comments.saveAndFlush(new Comment(ticket, owner, "  "));
         })).isInstanceOf(DataIntegrityViolationException.class);
         assertThat(users.findByEmail("rollback@example.org")).isEmpty();
+        assertThat(tickets.count()).isEqualTo(initialTicketCount);
     }
 }
