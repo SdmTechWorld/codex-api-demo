@@ -55,7 +55,15 @@ environment, for example in your IDE run configuration. Match the values in
 | local | Host machine or IDE | localhost:5432 |
 | compose | Container on the Compose network | db:5432 |
 
-Select only one database profile. With those variables exported, run
+Select only one database profile. The web API also requires JWT_SIGNING_KEY
+in the Java process environment. Use a separate secret per environment with
+at least 32 random bytes encoded as standard Base64. For a temporary local
+key in a POSIX shell, run `export JWT_SIGNING_KEY="$(openssl rand -base64 32)"`.
+Keep a stable key in a secret manager for shared deployments. Replacing the
+key invalidates outstanding tokens. The offline administrator command and
+default health profile require no signing key.
+
+With those variables exported, run
 `java -jar target/ticket-manager-0.0.1-SNAPSHOT.jar --spring.profiles.active=local`
 on the host after starting PostgreSQL. The local and compose profiles connect
 to PostgreSQL at startup. Flyway manages migrations in
@@ -109,3 +117,20 @@ A successful request returns HTTP 201 with id, name, email, role and createdAt.
 The role is always CUSTOMER. Invalid input, including a supplied role, returns
 400. A duplicate normalized email returns 409 even for simultaneous requests.
 Registration does not issue a token. See the [authentication contract](docs/specs/03-authentication.md).
+
+## Login
+
+Send `POST /api/v1/auth/login` with a JSON object containing only email and
+password strings. The API normalizes email and preserves password whitespace.
+Use HTTPS outside local development. A successful response has HTTP 200 and
+`Cache-Control: no-store`.
+
+```json
+{"accessToken":"<signed JWT>","tokenType":"Bearer","expiresIn":900}
+```
+
+The HS256 token uses the account UUID as subject, issuer `urn:ticket-manager:auth`
+and audience `ticket-manager-api`. Sign in again after 15 minutes. Unknown
+accounts and incorrect passwords receive the same HTTP 401 problem response.
+Malformed requests receive 400. Keep tokens out of logs. Bearer route protection,
+current role lookup and `GET /api/v1/auth/me` are planned for P3-04.
