@@ -1,13 +1,16 @@
 # Ticket Manager API
 
 Java 21 and Spring Boot 4.1.4. The initial application serves a health endpoint.
-Ticket functionality and Spring database integration are planned in the [task list](docs/TASKS.md).
+Ticket features and database tables are planned in the [task list](docs/TASKS.md).
 
 See the [feature specifications](docs/specs/README.md) for proposed API contracts and acceptance criteria.
 
 ## Run locally
 
-Install JDK 21. The Maven Wrapper downloads Maven and dependencies on first use.
+Install JDK 21 and start Docker. Verification uses Testcontainers to launch
+an isolated PostgreSQL 17.12 instance with a test-only Flyway migration.
+No Compose database or local credentials are required for the tests.
+The Maven Wrapper downloads Maven and dependencies on first use.
 
 ```sh
 ./mvnw verify
@@ -16,7 +19,7 @@ java -jar target/ticket-manager-0.0.1-SNAPSHOT.jar
 
 On Windows use `mvnw.cmd`. In another terminal run
 `curl -fsS http://localhost:8080/actuator/health` and check that the response contains `"status":"UP"`.
-Stop the server with Ctrl+C. No database or secrets are needed yet.
+Stop the server with Ctrl+C. The default profile serves health checks without a database.
 
 ## Cloud workspace
 
@@ -53,6 +56,11 @@ environment, for example in your IDE run configuration. Match the values in
 
 Select only one database profile. With those variables exported, run
 `java -jar target/ticket-manager-0.0.1-SNAPSHOT.jar --spring.profiles.active=local`
-on the host. Both profiles validate the settings at startup and configure
-Spring datasource properties. The PostgreSQL driver and persistence layer
-arrive in P2-01. A successful startup currently checks configuration only.
+on the host after starting PostgreSQL. The local and compose profiles connect
+to PostgreSQL at startup. Flyway manages migrations in
+`src/main/resources/db/migration` and Hibernate validates the schema.
+The first application migration is planned for P2-02.
+
+Check `/actuator/health/readiness` for database availability. If PostgreSQL
+goes offline, readiness returns HTTP 503 while `/actuator/health/liveness`
+continues to report process health.
