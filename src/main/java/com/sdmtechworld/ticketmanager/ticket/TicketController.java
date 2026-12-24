@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -72,6 +73,21 @@ class TicketController {
 
     @GetMapping("/{id}")
     TicketResponse detail(@AuthenticationPrincipal UserResponse actor, @PathVariable String id) {
+        return service.find(actor, parseId(id)).orElseThrow(TicketNotFound::new);
+    }
+
+    @PutMapping("/{id}")
+    TicketResponse update(@AuthenticationPrincipal UserResponse actor, @PathVariable String id,
+                          @Valid @RequestBody UpdateTicketRequest request) {
+        return service.update(actor.id(), parseId(id), request).orElseThrow(TicketNotFound::new);
+    }
+
+    @ExceptionHandler
+    ProblemDetail forbidden(TicketService.EditForbidden error) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, "Ticket editing is not permitted.");
+    }
+
+    private UUID parseId(String id) {
         UUID ticketId;
         try {
             ticketId = UUID.fromString(id);
@@ -81,7 +97,7 @@ class TicketController {
         if (!ticketId.toString().equalsIgnoreCase(id)) {
             throw new InvalidInput("id", "Expected a UUID.");
         }
-        return service.find(actor, ticketId).orElseThrow(TicketNotFound::new);
+        return ticketId;
     }
 
     private static class TicketNotFound extends RuntimeException {}

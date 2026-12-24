@@ -44,4 +44,4 @@ Return RFC 9457 Problem Details as `application/problem+json`. Use 400 for inval
 
 ## Product decisions for review
 
-The draft allows customer edits only while OPEN, permits comments after closure, and permanently removes comments when an admin deletes a ticket. Dashboard workloads exclude resolved and closed tickets. Review these choices before implementing the affected tasks.
+The draft permits comments after closure, and permanently removes comments when an admin deletes a ticket. Dashboard workloads exclude resolved and closed tickets. Review these choices before implementing the affected tasks.

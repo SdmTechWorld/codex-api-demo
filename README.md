@@ -199,3 +199,20 @@ even after assignment. Agents and administrators see all tickets.
   Only `page` and `size` are supported. Invalid or repeated parameters return 400.
 - `GET /api/v1/tickets/{id}` follows the creation response's `Location`.
   A malformed UUID returns 400. Missing and hidden tickets both return 404.
+
+## Edit a ticket
+
+Send `PUT /api/v1/tickets/{id}` with a bearer token and both text fields.
+The same trimming and length limits apply as for creation.
+
+```json
+{"title":"Login timeout","description":"The login page times out after 30 seconds."}
+```
+
+Customers can edit their own OPEN tickets. Other states return 403 for the
+owner. Hidden and missing tickets return 404. Agents and administrators can
+edit any ticket in any state. Extra fields, including priority and status,
+return 400 for every role.
+
+A successful edit returns 200 with the saved ticket. Changing either field
+advances `updatedAt`. Repeating the same edit leaves the timestamp unchanged.

@@ -33,4 +33,4 @@ Return 201 with Location /api/v1/tickets/{id} and a ticket like this one.
 
 1. Following Location retrieves the new ticket. Its creator matches the principal and timestamps initially match.
 2. A second customer sees no matching list entry and receives 404 on detail and PUT. Attempts to set createdBy or status at creation return 400.
-3. PUT preserves workflow fields. Successful edits advance updatedAt. After deletion, reads and repeated admin deletion return 404.
+3. PUT preserves workflow fields. Changes to the trimmed title or description advance updatedAt. Repeating identical values returns 200 without changing updatedAt. Reject extra fields with 400 for every role. After deletion, reads and repeated admin deletion return 404.

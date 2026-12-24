@@ -10,6 +10,8 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.sdmtechworld.ticketmanager.security.AccessPolicy;
+import com.sdmtechworld.ticketmanager.security.AccessPolicy.Action;
 import com.sdmtechworld.ticketmanager.user.UserRepository;
 import com.sdmtechworld.ticketmanager.user.UserResponse;
 
@@ -22,6 +24,23 @@ class TicketService {
     TicketService(TicketRepository tickets, UserRepository users) {
         this.tickets = tickets;
         this.users = users;
+    }
+
+    static class EditForbidden extends RuntimeException {}
+
+    @Transactional
+    public Optional<TicketResponse> update(UUID actorId, UUID id, UpdateTicketRequest request) {
+        var actor = users.findById(actorId).orElseThrow(EditForbidden::new);
+        return tickets.findForUpdateById(id)
+                .filter(ticket -> AccessPolicy.allows(actor, Action.READ_TICKET, ticket))
+                .map(ticket -> {
+                    if (!AccessPolicy.allows(actor, Action.EDIT_DETAILS, ticket)) {
+                        throw new EditForbidden();
+                    }
+                    ticket.updateDetails(request.title(), request.description());
+                    tickets.flush();
+                    return TicketResponse.from(ticket);
+                });
     }
 
     @Transactional
