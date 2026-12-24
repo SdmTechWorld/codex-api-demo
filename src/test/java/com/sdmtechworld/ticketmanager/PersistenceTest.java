@@ -9,13 +9,14 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Bean;
-import org.springframework.test.context.ActiveProfiles;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@SpringBootTest(properties = "spring.flyway.locations=classpath:db/migration,classpath:probe")
-@ActiveProfiles("test")
+@SpringBootTest(properties = {
+        "spring.profiles.active=test",
+        "spring.flyway.locations=classpath:db/migration,classpath:probe"
+})
 class PersistenceTest {
     @TestConfiguration(proxyBeanMethods = false)
     static class Database {
