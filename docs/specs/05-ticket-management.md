@@ -2,7 +2,8 @@
 
 Tasks P4-01, P4-02, P4-03, P4-04, P4-05
 
-POST /tickets lets any authenticated user report a problem. Require title (1–150 characters) and description (1–5000). Priority is optional and defaults to MEDIUM.
+POST /tickets lets any authenticated user report a problem. Require title (1–150 characters) and description (1–5000). Trim both fields before counting Unicode code points. Preserve internal line breaks.
+Omitting priority defaults to MEDIUM. When supplied, priority must be the exact string LOW, MEDIUM, HIGH or CRITICAL. Explicit nulls and numeric values are invalid. PUT accepts only title and description.
 
 ```json
 {"title":"Dashboard unavailable","description":"The dashboard returns HTTP 500.","priority":"HIGH"}
