@@ -1,7 +1,7 @@
 # Ticket Manager API
 
 Java 21 and Spring Boot 4.1.4. The initial application serves a health endpoint.
-Ticket features and database tables are planned in the [task list](docs/TASKS.md).
+Track ticket features and database migrations in the [task list](docs/TASKS.md).
 
 See the [feature specifications](docs/specs/README.md) for proposed API contracts and acceptance criteria.
 
@@ -59,7 +59,8 @@ Select only one database profile. With those variables exported, run
 on the host after starting PostgreSQL. The local and compose profiles connect
 to PostgreSQL at startup. Flyway manages migrations in
 `src/main/resources/db/migration` and Hibernate validates the schema.
-The first application migration is planned for P2-02.
+V1 creates the users table. Callers must trim and lowercase email addresses
+before writing them. PostgreSQL rejects noncanonical and duplicate values.
 
 Check `/actuator/health/readiness` for database availability. If PostgreSQL
 goes offline, readiness returns HTTP 503 while `/actuator/health/liveness`

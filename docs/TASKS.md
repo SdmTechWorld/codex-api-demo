@@ -15,7 +15,7 @@ Work in phase order unless dependencies are already met. Each task includes its 
 ## 2. Persistence
 
 - [x] P2-01 Add Spring Data JPA, the PostgreSQL driver, Flyway and PostgreSQL Testcontainers.
-- [ ] P2-02 Migrate users with UUID keys, unique normalized emails, password hashes, roles and timestamps.
+- [x] P2-02 Migrate users with UUID keys, unique normalized emails, password hashes, roles and timestamps.
 - [ ] P2-03 Migrate tickets with creator, nullable assignee, status, priority, timestamps and query indexes.
 - [ ] P2-04 Migrate comments with ticket and author references and an index for chronological retrieval.
 - [ ] P2-05 Map entities and repositories. Validate schema at startup and test constraints and relationships.
