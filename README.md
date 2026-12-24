@@ -99,8 +99,7 @@ hash. It refuses to overwrite any existing account or create a second initial
 administrator. Concurrent attempts are serialized inside PostgreSQL. A
 nonzero exit indicates failure. Normal application startup never provisions
 accounts. See the [role matrix](docs/specs/04-user-management.md) for access
-rules. HTTP authentication and route enforcement are scheduled for P3-03
-and P3-04.
+rules and resource ownership requirements.
 
 ## Customer registration
 
@@ -132,5 +131,18 @@ Use HTTPS outside local development. A successful response has HTTP 200 and
 The HS256 token uses the account UUID as subject, issuer `urn:ticket-manager:auth`
 and audience `ticket-manager-api`. Sign in again after 15 minutes. Unknown
 accounts and incorrect passwords receive the same HTTP 401 problem response.
-Malformed requests receive 400. Keep tokens out of logs. Bearer route protection,
-current role lookup and `GET /api/v1/auth/me` are planned for P3-04.
+Malformed requests receive 400. Keep tokens out of logs.
+
+## Authenticated requests
+
+Send the access token from login in the `Authorization: Bearer <accessToken>`
+header on each request. The API uses no login session. Registration and login
+accept public POST requests, and Actuator health checks remain public.
+
+`GET /api/v1/auth/me` returns HTTP 200 with the current account's id, name,
+email, role and createdAt. The API reads the user and role from PostgreSQL on
+each authenticated request, so changes take effect with the same token.
+
+A missing, invalid or expired token, or a deleted account, returns 401 with a
+Bearer challenge. An authenticated caller without the required role receives
+403. Both use `application/problem+json`. See the [permissions matrix](docs/specs/04-user-management.md).
