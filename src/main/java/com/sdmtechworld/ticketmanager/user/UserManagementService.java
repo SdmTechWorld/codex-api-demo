@@ -10,6 +10,8 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.sdmtechworld.ticketmanager.error.ApiFailure;
+import com.sdmtechworld.ticketmanager.error.ApiFailure.Reason;
 import com.sdmtechworld.ticketmanager.ticket.TicketRepository;
 
 @Service
@@ -36,25 +38,17 @@ class UserManagementService {
         if (!admins.contains(actorId)) {
             throw new AccessDeniedException("Administrator required");
         }
-        var target = users.findByIdForUpdate(targetId).orElseThrow(UserNotFound::new);
+        var target = users.findByIdForUpdate(targetId).orElseThrow(() -> new ApiFailure(Reason.USER_NOT_FOUND));
         if (target.getRole() == role) {
             return UserResponse.from(target);
         }
         if (target.getRole() == Role.ADMIN && admins.size() == 1) {
-            throw new RoleConflict("At least one administrator must remain.");
+            throw new ApiFailure(Reason.LAST_ADMIN);
         }
         if (target.getRole() == Role.AGENT && tickets.existsByAssignedToId(targetId)) {
-            throw new RoleConflict("Reassign or unassign this agent's tickets first.");
+            throw new ApiFailure(Reason.ASSIGNED_AGENT);
         }
         target.changeRole(role);
         return UserResponse.from(target);
-    }
-
-    static class UserNotFound extends RuntimeException {}
-
-    static class RoleConflict extends RuntimeException {
-        RoleConflict(String message) {
-            super(message);
-        }
     }
 }

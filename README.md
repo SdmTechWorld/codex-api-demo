@@ -114,6 +114,19 @@ well-formed identifier can still refer to a missing or hidden resource (404).
 See the [validation checklist](docs/specs/README.md#request-validation-checklist)
 for endpoint-specific rules and regression coverage.
 
+## API errors
+
+API errors use RFC 9457 Problem Details with `Content-Type: application/problem+json`.
+The response includes `type`, `title`, `status`, `detail` and the request path
+in `instance`. Field validation adds an `errors` array with `field` and
+`message` entries. See the [error example](docs/specs/README.md#shared-api-contract).
+
+Clients should use the HTTP status to distinguish invalid input (400),
+authentication failures (401), insufficient permissions (403), missing or
+hidden resources (404) and conflicts (409). Unexpected server errors return
+500 with a generic message. Responses omit rejected values, query strings,
+SQL and stack traces.
+
 ## Customer registration
 
 With PostgreSQL running, start the API using the local or compose profile.

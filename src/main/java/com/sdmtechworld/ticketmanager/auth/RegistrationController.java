@@ -1,19 +1,15 @@
 package com.sdmtechworld.ticketmanager.auth;
 
-import java.util.List;
-import java.util.Map;
-
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
-import org.springframework.http.converter.HttpMessageNotReadableException;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.sdmtechworld.ticketmanager.security.AccountCredentials.InvalidField;
+import com.sdmtechworld.ticketmanager.error.ApiFailure;
+import com.sdmtechworld.ticketmanager.error.ApiFailure.Reason;
+import com.sdmtechworld.ticketmanager.user.UserResponse;
 
 @RestController
 @Profile("!default")
@@ -32,24 +28,11 @@ class RegistrationController {
     }
 
     @PostMapping("/api/v1/auth/register")
-    ResponseEntity<?> register(@RequestBody RegistrationRequest request) {
+    ResponseEntity<UserResponse> register(@RequestBody RegistrationRequest request) {
         var result = service.register(request.name(), request.email(), request.password());
         if (result.isEmpty()) {
-            return ResponseEntity.of(ProblemDetail.forStatusAndDetail(
-                    HttpStatus.CONFLICT, "Email already registered.")).build();
+            throw new ApiFailure(Reason.DUPLICATE_EMAIL);
         }
         return ResponseEntity.status(HttpStatus.CREATED).body(result.get());
-    }
-
-    @ExceptionHandler
-    ProblemDetail invalidField(InvalidField failure) {
-        var problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Registration validation failed.");
-        problem.setProperty("errors", List.of(Map.of("field", failure.field(), "message", failure.getMessage())));
-        return problem;
-    }
-
-    @ExceptionHandler
-    ProblemDetail invalidRequest(HttpMessageNotReadableException failure) {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Expected only name, email and password.");
     }
 }

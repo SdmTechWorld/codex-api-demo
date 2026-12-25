@@ -1,16 +1,11 @@
 package com.sdmtechworld.ticketmanager.user;
 
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 import org.springframework.context.annotation.Profile;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ProblemDetail;
-import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.util.MultiValueMap;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -19,6 +14,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.sdmtechworld.ticketmanager.error.InvalidInput;
 import com.sdmtechworld.ticketmanager.validation.UuidFormat;
 
 @RestController
@@ -77,36 +73,5 @@ class UserManagementController {
             throw new InvalidInput("role", "Expected CUSTOMER, AGENT or ADMIN.");
         }
         return service.changeRole(actor.id(), target, role);
-    }
-
-    private static class InvalidInput extends RuntimeException {
-        final String field;
-
-        InvalidInput(String field, String message) {
-            super(message);
-            this.field = field;
-        }
-    }
-
-    @ExceptionHandler
-    ProblemDetail invalid(InvalidInput error) {
-        var problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Invalid user request.");
-        problem.setProperty("errors", List.of(Map.of("field", error.field, "message", error.getMessage())));
-        return problem;
-    }
-
-    @ExceptionHandler(HttpMessageNotReadableException.class)
-    ProblemDetail malformed() {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Expected only a role field.");
-    }
-
-    @ExceptionHandler(UserManagementService.UserNotFound.class)
-    ProblemDetail missing() {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, "User not found.");
-    }
-
-    @ExceptionHandler
-    ProblemDetail conflict(UserManagementService.RoleConflict error) {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, error.getMessage());
     }
 }

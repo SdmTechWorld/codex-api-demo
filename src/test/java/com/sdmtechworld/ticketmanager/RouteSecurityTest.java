@@ -38,6 +38,11 @@ class RouteSecurityTest extends PostgresTestSupport {
     @TestConfiguration(proxyBeanMethods = false)
     @RestController
     static class Probes {
+        @GetMapping("/api/v1/failure-probe")
+        String failure() {
+            throw new IllegalStateException("SELECT password_hash FROM users WHERE secret = sensitive-marker");
+        }
+
         @GetMapping({"/api/v1/dashboard/probe", "/api/v1/users/probe"})
         String permitted() {
             return "allowed";
@@ -78,6 +83,35 @@ class RouteSecurityTest extends PostgresTestSupport {
     private HttpResponse<String> post(String path, Map<String, String> body) throws Exception {
         return send(request("/api/v1/auth/" + path).header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))));
+    }
+
+    private void assertProblem(HttpResponse<String> response, int status, String path) {
+        assertThat(response.statusCode()).isEqualTo(status);
+        assertThat(response.headers().firstValue("Content-Type").orElseThrow()).startsWith("application/problem+json");
+        var body = json.readTree(response.body());
+        assertThat(body.get("type").asString()).isEqualTo("about:blank");
+        assertThat(body.get("title").asString()).isNotBlank();
+        assertThat(body.get("status").asInt()).isEqualTo(status);
+        assertThat(body.get("detail").asString()).isNotBlank();
+        assertThat(body.get("instance").asString()).isEqualTo(path);
+        assertThat(response.body()).doesNotContain("sensitive-marker", "SELECT", "password_hash", "Exception", "trace");
+    }
+
+    @Test
+    void securityAndMvcReturnSafeProblemDetails() throws Exception {
+        assertProblem(send(request(ME)), 401, ME);
+        var account = Map.of("name", "Sam", "email", EMAIL, "password", "sensitive-marker");
+        assertThat(post("register", account).statusCode()).isEqualTo(201);
+        assertProblem(post("register", account), 409, "/api/v1/auth/register");
+        var login = post("login", Map.of("email", EMAIL, "password", "sensitive-marker"));
+        var token = json.readTree(login.body()).get("accessToken").asString();
+        assertProblem(get("/api/v1/users", token), 403, "/api/v1/users");
+        assertProblem(get("/api/v1/tickets?size=0", token), 400, "/api/v1/tickets");
+        assertProblem(get("/api/v1/missing", token), 404, "/api/v1/missing");
+        assertProblem(get("/api/v1/failure-probe?secret=sensitive-marker", token), 500, "/api/v1/failure-probe");
+        var method = send(request(ME).header("Authorization", "Bearer " + token).DELETE());
+        assertProblem(method, 405, ME);
+        assertThat(method.headers().firstValue("Allow").orElseThrow()).contains("GET");
     }
 
     private void assertUnauthorized(HttpResponse<String> response) {
