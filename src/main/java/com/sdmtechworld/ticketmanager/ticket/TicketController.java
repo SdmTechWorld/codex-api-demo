@@ -9,15 +9,10 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import org.springframework.context.annotation.Profile;
 import org.springframework.data.domain.Sort;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
-import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.util.MultiValueMap;
-import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -28,6 +23,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.sdmtechworld.ticketmanager.error.ApiFailure;
+import com.sdmtechworld.ticketmanager.error.ApiFailure.Reason;
+import com.sdmtechworld.ticketmanager.error.InvalidInput;
 import com.sdmtechworld.ticketmanager.user.UserResponse;
 import com.sdmtechworld.ticketmanager.validation.UuidFormat;
 
@@ -127,7 +125,7 @@ class TicketController {
 
     @GetMapping("/{id}")
     TicketResponse detail(@AuthenticationPrincipal UserResponse actor, @PathVariable String id) {
-        return service.find(actor, parseId(id)).orElseThrow(TicketNotFound::new);
+        return service.find(actor, parseId(id)).orElseThrow(() -> new ApiFailure(Reason.TICKET_NOT_FOUND));
     }
 
     record PriorityRequest(@NotBlank String priority) {}
@@ -141,7 +139,7 @@ class TicketController {
         } catch (IllegalArgumentException invalid) {
             throw new InvalidInput("priority", "Expected LOW, MEDIUM, HIGH or CRITICAL.");
         }
-        return service.changePriority(actor.id(), parseId(id), priority).orElseThrow(TicketNotFound::new);
+        return service.changePriority(actor.id(), parseId(id), priority).orElseThrow(() -> new ApiFailure(Reason.TICKET_NOT_FOUND));
     }
 
     record StatusRequest(@NotBlank String status) {}
@@ -155,35 +153,20 @@ class TicketController {
         } catch (IllegalArgumentException invalid) {
             throw new InvalidInput("status", "Expected OPEN, IN_PROGRESS, RESOLVED or CLOSED.");
         }
-        return service.changeStatus(actor.id(), parseId(id), status).orElseThrow(TicketNotFound::new);
-    }
-
-    @ExceptionHandler
-    ProblemDetail invalidTransition(Ticket.InvalidTransition error) {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, "Ticket status transition is not allowed.");
+        return service.changeStatus(actor.id(), parseId(id), status).orElseThrow(() -> new ApiFailure(Reason.TICKET_NOT_FOUND));
     }
 
     @PatchMapping("/{id}/assign")
     TicketResponse assign(@AuthenticationPrincipal UserResponse actor, @PathVariable String id,
                           @Valid @RequestBody AssignTicketRequest request) {
         var target = request.assignedTo() == null ? null : UUID.fromString(request.assignedTo());
-        return service.assign(actor.id(), parseId(id), target).orElseThrow(TicketNotFound::new);
-    }
-
-    @ExceptionHandler
-    ProblemDetail unknownAssignee(TicketService.UnknownAssignee error) {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, "Assignee not found.");
-    }
-
-    @ExceptionHandler
-    ProblemDetail ineligible(TicketService.IneligibleAssignee error) {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, "Only agents can be assigned tickets.");
+        return service.assign(actor.id(), parseId(id), target).orElseThrow(() -> new ApiFailure(Reason.TICKET_NOT_FOUND));
     }
 
     @DeleteMapping("/{id}")
     ResponseEntity<Void> delete(@AuthenticationPrincipal UserResponse actor, @PathVariable String id) {
         if (!service.delete(actor.id(), parseId(id))) {
-            throw new TicketNotFound();
+            throw new ApiFailure(Reason.TICKET_NOT_FOUND);
         }
         return ResponseEntity.noContent().build();
     }
@@ -191,12 +174,7 @@ class TicketController {
     @PutMapping("/{id}")
     TicketResponse update(@AuthenticationPrincipal UserResponse actor, @PathVariable String id,
                           @Valid @RequestBody UpdateTicketRequest request) {
-        return service.update(actor.id(), parseId(id), request).orElseThrow(TicketNotFound::new);
-    }
-
-    @ExceptionHandler
-    ProblemDetail forbidden(TicketService.EditForbidden error) {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, "Ticket editing is not permitted.");
+        return service.update(actor.id(), parseId(id), request).orElseThrow(() -> new ApiFailure(Reason.TICKET_NOT_FOUND));
     }
 
     private UUID parseId(String id) {
@@ -207,50 +185,10 @@ class TicketController {
         return UuidFormat.parse(id).orElseThrow(() -> new InvalidInput(field, "Expected a UUID."));
     }
 
-    private static class TicketNotFound extends RuntimeException {}
-
-    @ExceptionHandler
-    ProblemDetail missing(TicketNotFound error) {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, "Ticket not found.");
-    }
-
-    private static class InvalidInput extends RuntimeException {
-        final String field;
-
-        InvalidInput(String field, String message) {
-            super(message);
-            this.field = field;
-        }
-    }
-
-    @ExceptionHandler
-    ProblemDetail invalid(InvalidInput error) {
-        var problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Invalid ticket request.");
-        problem.setProperty("errors", List.of(new FieldError(error.field, error.getMessage())));
-        return problem;
-    }
-
     @PostMapping
     ResponseEntity<TicketResponse> create(@AuthenticationPrincipal UserResponse actor,
                                           @Valid @RequestBody CreateTicketRequest request) {
         var ticket = service.create(actor.id(), request);
         return ResponseEntity.created(URI.create("/api/v1/tickets/" + ticket.id())).body(ticket);
-    }
-
-    private record FieldError(String field, String message) {}
-
-    @ExceptionHandler
-    ProblemDetail invalidFields(MethodArgumentNotValidException failure) {
-        var problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Ticket validation failed.");
-        problem.setProperty("errors", failure.getFieldErrors().stream()
-                .map(error -> new FieldError(error.getField(), error.getDefaultMessage()))
-                .toList());
-        return problem;
-    }
-
-    @ExceptionHandler(HttpMessageNotReadableException.class)
-    ProblemDetail malformed() {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST,
-                "Invalid ticket request body.");
     }
 }

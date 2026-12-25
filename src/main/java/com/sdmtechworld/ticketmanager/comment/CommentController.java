@@ -7,12 +7,8 @@ import java.util.UUID;
 import jakarta.validation.Valid;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ProblemDetail;
-import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.util.MultiValueMap;
-import org.springframework.web.bind.MethodArgumentNotValidException;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -22,6 +18,9 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.sdmtechworld.ticketmanager.error.ApiFailure;
+import com.sdmtechworld.ticketmanager.error.ApiFailure.Reason;
+import com.sdmtechworld.ticketmanager.error.InvalidInput;
 import com.sdmtechworld.ticketmanager.user.UserResponse;
 import com.sdmtechworld.ticketmanager.validation.UuidFormat;
 
@@ -51,7 +50,7 @@ class CommentController {
         if ((long) page * size > Integer.MAX_VALUE) {
             throw new InvalidInput("page", "Page offset is too large.");
         }
-        var result = service.list(actor.id(), parseId(id), page, size).orElseThrow(TicketNotFound::new);
+        var result = service.list(actor.id(), parseId(id), page, size).orElseThrow(() -> new ApiFailure(Reason.TICKET_NOT_FOUND));
         return new CommentPage(result.getContent(), page, size, result.getTotalElements(), result.getTotalPages());
     }
 
@@ -74,48 +73,10 @@ class CommentController {
     @ResponseStatus(HttpStatus.CREATED)
     CommentResponse create(@AuthenticationPrincipal UserResponse actor, @PathVariable String id,
                            @Valid @RequestBody CreateCommentRequest request) {
-        return service.create(actor.id(), parseId(id), request).orElseThrow(TicketNotFound::new);
+        return service.create(actor.id(), parseId(id), request).orElseThrow(() -> new ApiFailure(Reason.TICKET_NOT_FOUND));
     }
 
     private UUID parseId(String id) {
         return UuidFormat.parse(id).orElseThrow(() -> new InvalidInput("id", "Expected a UUID."));
-    }
-
-    private static class TicketNotFound extends RuntimeException {}
-    private static class InvalidInput extends RuntimeException {
-        final String field;
-
-        InvalidInput(String field, String message) {
-            super(message);
-            this.field = field;
-        }
-    }
-
-    private record FieldError(String field, String message) {}
-
-    @ExceptionHandler
-    ProblemDetail missing(TicketNotFound error) {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, "Ticket not found.");
-    }
-
-    @ExceptionHandler
-    ProblemDetail invalid(InvalidInput error) {
-        var problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Invalid comment request.");
-        problem.setProperty("errors", List.of(new FieldError(error.field, error.getMessage())));
-        return problem;
-    }
-
-    @ExceptionHandler
-    ProblemDetail invalidFields(MethodArgumentNotValidException failure) {
-        var problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Comment validation failed.");
-        problem.setProperty("errors", failure.getFieldErrors().stream()
-                .map(error -> new FieldError(error.getField(), error.getDefaultMessage()))
-                .toList());
-        return problem;
-    }
-
-    @ExceptionHandler(HttpMessageNotReadableException.class)
-    ProblemDetail malformed() {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Expected only a content string.");
     }
 }

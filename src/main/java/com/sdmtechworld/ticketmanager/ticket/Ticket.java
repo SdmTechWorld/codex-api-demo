@@ -17,6 +17,8 @@ import jakarta.persistence.Table;
 import org.hibernate.annotations.Generated;
 import org.hibernate.generator.EventType;
 
+import com.sdmtechworld.ticketmanager.error.ApiFailure;
+import com.sdmtechworld.ticketmanager.error.ApiFailure.Reason;
 import com.sdmtechworld.ticketmanager.user.User;
 
 @Entity
@@ -75,8 +77,6 @@ public class Ticket {
         this.priority = priority;
     }
 
-    static class InvalidTransition extends RuntimeException {}
-
     void changeStatus(TicketStatus next) {
         if (status == next) {
             return;
@@ -88,7 +88,7 @@ public class Ticket {
             case CLOSED -> next == TicketStatus.OPEN;
         };
         if (!allowed) {
-            throw new InvalidTransition();
+            throw new ApiFailure(Reason.INVALID_TRANSITION);
         }
         status = next;
     }

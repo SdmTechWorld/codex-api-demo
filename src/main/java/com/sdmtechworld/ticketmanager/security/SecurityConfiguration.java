@@ -1,8 +1,8 @@
 package com.sdmtechworld.ticketmanager.security;
 
 import java.io.IOException;
+import java.net.URI;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 import jakarta.servlet.DispatcherType;
@@ -26,6 +26,7 @@ import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import tools.jackson.databind.json.JsonMapper;
 
+import com.sdmtechworld.ticketmanager.error.ApiProblems;
 import com.sdmtechworld.ticketmanager.user.UserRepository;
 import com.sdmtechworld.ticketmanager.user.UserResponse;
 
@@ -88,8 +89,8 @@ class SecurityConfiguration {
                          HttpStatus status, String detail) throws IOException {
         response.setStatus(status.value());
         response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
-        json.writeValue(response.getOutputStream(), Map.of(
-                "type", "about:blank", "title", status.getReasonPhrase(), "status", status.value(),
-                "detail", detail, "instance", request.getRequestURI()));
+        var problem = ApiProblems.problem(status, detail);
+        problem.setInstance(URI.create(request.getRequestURI()));
+        json.writeValue(response.getOutputStream(), problem);
     }
 }

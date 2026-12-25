@@ -12,6 +12,8 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.sdmtechworld.ticketmanager.error.ApiFailure;
+import com.sdmtechworld.ticketmanager.error.ApiFailure.Reason;
 import com.sdmtechworld.ticketmanager.security.AccessPolicy;
 import com.sdmtechworld.ticketmanager.security.AccessPolicy.Action;
 import com.sdmtechworld.ticketmanager.user.Role;
@@ -51,19 +53,16 @@ class TicketService {
         });
     }
 
-    static class UnknownAssignee extends RuntimeException {}
-    static class IneligibleAssignee extends RuntimeException {}
-
     @Transactional
     public Optional<TicketResponse> assign(UUID actorId, UUID id, UUID targetId) {
         // Role changes lock the same user row before checking for assigned tickets.
-        var target = targetId == null ? null : users.findByIdForUpdate(targetId).orElseThrow(UnknownAssignee::new);
+        var target = targetId == null ? null : users.findByIdForUpdate(targetId).orElseThrow(() -> new ApiFailure(Reason.ASSIGNEE_NOT_FOUND));
         var actor = users.findById(actorId).orElse(null);
         if (!AccessPolicy.allows(actor, Action.ASSIGN, null)) {
             throw new AccessDeniedException("Staff access required.");
         }
         if (target != null && target.getRole() != Role.AGENT) {
-            throw new IneligibleAssignee();
+            throw new ApiFailure(Reason.INELIGIBLE_ASSIGNEE);
         }
         return tickets.findForUpdateById(id).map(ticket -> {
             ticket.assignTo(target);
@@ -81,16 +80,14 @@ class TicketService {
         return tickets.deleteTicketById(id) == 1;
     }
 
-    static class EditForbidden extends RuntimeException {}
-
     @Transactional
     public Optional<TicketResponse> update(UUID actorId, UUID id, UpdateTicketRequest request) {
-        var actor = users.findById(actorId).orElseThrow(EditForbidden::new);
+        var actor = users.findById(actorId).orElseThrow(() -> new AccessDeniedException("Ticket editing is not permitted."));
         return tickets.findForUpdateById(id)
                 .filter(ticket -> AccessPolicy.allows(actor, Action.READ_TICKET, ticket))
                 .map(ticket -> {
                     if (!AccessPolicy.allows(actor, Action.EDIT_DETAILS, ticket)) {
-                        throw new EditForbidden();
+                        throw new AccessDeniedException("Ticket editing is not permitted.");
                     }
                     ticket.updateDetails(request.title(), request.description());
                     tickets.flush();
