@@ -22,4 +22,14 @@ interface DashboardRepository extends Repository<Ticket, UUID> {
             from Ticket t group by t.status, t.priority
             """)
     List<TicketCount> ticketCounts();
+
+    long countByAssignedToIsNullAndStatusIn(List<TicketStatus> statuses);
+
+    @Query("""
+            select new com.sdmtechworld.ticketmanager.dashboard.AgentWorkload(u.id, count(t.id))
+            from User u left join Ticket t on t.assignedTo = u and t.status in :statuses
+            where u.role = AGENT
+            group by u.id order by u.id asc
+            """)
+    List<AgentWorkload> workloads(List<TicketStatus> statuses);
 }

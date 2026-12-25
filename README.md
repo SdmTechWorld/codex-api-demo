@@ -355,11 +355,18 @@ Agents and administrators can send `GET /api/v1/dashboard/stats` with a bearer
 token. The dashboard counts every existing ticket, including resolved and
 closed tickets. Each breakdown sums to `total` and includes zero counts.
 
+Only OPEN and IN_PROGRESS tickets count as active. `unassignedActive` counts
+active tickets without an assignee. `workloads` lists every current agent in
+ascending UUID order, including agents with zero active tickets. The list is
+empty when there are no agents. All counts use the same database snapshot.
+
 ```json
 {
   "total": 3,
   "byStatus": {"OPEN": 1, "IN_PROGRESS": 1, "RESOLVED": 0, "CLOSED": 1},
-  "byPriority": {"LOW": 1, "MEDIUM": 1, "HIGH": 1, "CRITICAL": 0}
+  "byPriority": {"LOW": 1, "MEDIUM": 1, "HIGH": 1, "CRITICAL": 0},
+  "unassignedActive": 1,
+  "workloads": [{"agentId": "52279a41-acf6-46dd-ab13-a3ad45ce5021", "active": 1}]
 }
 ```
 
