@@ -299,3 +299,17 @@ and the timestamp from PostgreSQL. Posting leaves the ticket unchanged.
 
 Invalid content, extra fields and malformed IDs return 400. Missing or
 invalid credentials return 401. Missing and hidden tickets both return 404.
+
+## List ticket comments
+
+Send `GET /api/v1/tickets/{id}/comments?page=0&size=20` with a bearer token.
+Ticket creators, agents and administrators can read the conversation even
+after closure. Comments appear oldest first, with ascending UUIDs breaking ties.
+
+The response contains `items`, `page`, `size`, `totalElements` and `totalPages`.
+Totals cover only this ticket. An empty conversation or a page beyond the
+last returns 200 with an empty `items` array.
+
+Pages start at 0. Size defaults to 20 and accepts 1–100. Invalid, repeated
+or unknown parameters return 400. Missing or invalid credentials return
+401. Missing and hidden tickets return 404 without revealing comment counts.

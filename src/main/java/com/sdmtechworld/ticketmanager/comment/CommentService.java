@@ -4,7 +4,10 @@ import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.context.annotation.Profile;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.sdmtechworld.ticketmanager.security.AccessPolicy;
@@ -22,6 +25,16 @@ class CommentService {
         this.tickets = tickets;
         this.users = users;
         this.comments = comments;
+    }
+
+    // Read the parent, page and count from one snapshot.
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public Optional<Page<CommentResponse>> list(UUID actorId, UUID ticketId, int page, int size) {
+        var actor = users.findById(actorId).orElse(null);
+        return tickets.findById(ticketId)
+                .filter(ticket -> AccessPolicy.allows(actor, AccessPolicy.Action.READ_COMMENTS, ticket))
+                .map(ticket -> comments.findByTicketIdOrderByCreatedAtAscIdAsc(ticket.getId(), PageRequest.of(page, size))
+                        .map(CommentResponse::from));
     }
 
     @Transactional
