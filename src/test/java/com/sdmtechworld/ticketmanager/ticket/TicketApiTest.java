@@ -684,4 +684,60 @@ class TicketApiTest extends PostgresTestSupport {
         assertThat(search(token, "%CE%9F%CE%A3").items()).extracting(TicketResponse::id)
                 .containsExactly(ticket.getId());
     }
+
+    @Test
+    void sortsByEachAllowedFieldInBothDirections() throws Exception {
+        var token = authenticate(Role.CUSTOMER);
+        database.update("""
+                INSERT INTO tickets (created_by, title, description, created_at, updated_at) VALUES
+                (?, 'Bravo', 'Test', '2026-01-01', '2026-02-03'),
+                (?, 'Alpha', 'Test', '2026-01-02', '2026-02-01'),
+                (?, 'Charlie', 'Test', '2026-01-03', '2026-02-02')
+                """, creatorId, creatorId, creatorId);
+        assertThat(filtered(token, "size=100").items()).extracting(TicketResponse::title)
+                .containsExactly("Charlie", "Alpha", "Bravo");
+        assertSort(token, "createdAt", List.of("Bravo", "Alpha", "Charlie"));
+        assertSort(token, "updatedAt", List.of("Alpha", "Charlie", "Bravo"));
+        assertSort(token, "title", List.of("Alpha", "Bravo", "Charlie"));
+    }
+
+    private void assertSort(String token, String field, List<String> ascending) throws Exception {
+        assertThat(filtered(token, "sort=" + field + ",asc").items()).extracting(TicketResponse::title)
+                .containsExactlyElementsOf(ascending);
+        assertThat(filtered(token, "sort=" + field + ",desc").items()).extracting(TicketResponse::title)
+                .containsExactlyElementsOf(ascending.reversed());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"createdAt", "updatedAt", "title"})
+    void breaksDescendingTiesByAscendingIdAcrossFilteredPages(String field) throws Exception {
+        var token = authenticate(Role.CUSTOMER);
+        var first = UUID.fromString("00000000-0000-0000-0000-000000000001");
+        var second = UUID.fromString("00000000-0000-0000-0000-000000000002");
+        database.update("""
+                INSERT INTO tickets (id, created_by, title, description, priority) VALUES
+                (?, ?, 'Private', 'Details', 'HIGH'), (?, ?, 'Private', 'Details', 'HIGH')
+                """, second, creatorId, first, creatorId);
+        anotherCustomersTicket();
+        ownTicket();
+        var query = "q=details&priority=HIGH&sort=" + field + ",desc&size=1";
+        var page = filtered(token, query);
+        assertThat(page.items()).extracting(TicketResponse::id).containsExactly(first);
+        assertThat(filtered(token, query + "&page=1").items()).extracting(TicketResponse::id).containsExactly(second);
+        assertThat(filtered(token, query)).isEqualTo(page);
+        assertThat(filtered(token, query + "&page=2"))
+                .isEqualTo(new TicketController.TicketPage(List.of(), 2, 1, 2, 2));
+    }
+
+    @Test
+    void rejectsUnsupportedSortsAndInvalidPageBounds() throws Exception {
+        var token = authenticate(Role.CUSTOMER);
+        for (var query : List.of("sort=", "sort=title", "sort=id,asc", "sort=createdBy.email,asc",
+                "sort=priority,desc", "sort=title,ASC", "sort=title,asc,id", "sort=title,asc&sort=title,desc",
+                "page=-1", "page=2147483648", "page=2147483647&size=100", "size=0", "size=101")) {
+            var response = get(token, "/api/v1/tickets?" + query);
+            assertThat(response.statusCode()).as(query).isEqualTo(400);
+            assertThat(json.readTree(response.body()).has("errors")).isTrue();
+        }
+    }
 }

@@ -205,6 +205,20 @@ even after assignment. Agents and administrators see all tickets.
 - `GET /api/v1/tickets/{id}` follows the creation response's `Location`.
   A malformed UUID returns 400. Missing and hidden tickets both return 404.
 
+### Sort and page tickets
+
+`GET /api/v1/tickets?status=OPEN&sort=updatedAt,desc&page=0&size=10`
+returns the first ten visible open tickets ordered by most recent update.
+
+Use one `sort` parameter with `createdAt`, `updatedAt` or `title`, a comma,
+and `asc` or `desc`. The default is `createdAt,desc`. Equal values always
+use ascending ticket UUIDs, even for descending sorts. Unsupported fields,
+directions and repeated parameters return 400.
+
+Pages start at 0 and size defaults to 20 (1–100). A page beyond the last
+returns 200 with empty `items` and the totals for all visible matches.
+Offsets above 2,147,483,647 return 400.
+
 ### Filter tickets
 
 `GET /api/v1/tickets?q=dashboard&status=OPEN&priority=HIGH&assignedTo=unassigned`
