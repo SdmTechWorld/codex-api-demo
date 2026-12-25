@@ -12,6 +12,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplicat
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -37,6 +38,17 @@ class SecurityConfiguration {
 
     SecurityConfiguration(JsonMapper json) {
         this.json = json;
+    }
+
+    @Bean
+    @Order(1)
+    @Profile("local & !prod & !production & !compose & !default")
+    SecurityFilterChain localDocumentation(HttpSecurity http) throws Exception {
+        return http.securityMatcher("/v3/api-docs", "/v3/api-docs/**", "/v3/api-docs.yaml",
+                        "/swagger-ui.html", "/swagger-ui/**")
+                .authorizeHttpRequests(routes -> routes.requestMatchers(HttpMethod.GET, "/**").permitAll()
+                        .anyRequest().denyAll())
+                .build();
     }
 
     @Bean
