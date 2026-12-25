@@ -59,9 +59,13 @@ class CommentApiTest extends PostgresTestSupport {
         owner = users.save(new User("Owner", "owner@example.org", "test-hash", Role.CUSTOMER));
         actor = ownsTicket ? owner : users.save(new User("Sam", "actor@example.org", "test-hash", role));
         id = tickets.save(new Ticket("Login", "Details", owner, Priority.HIGH)).getId();
+        return tokenFor(actor);
+    }
+
+    private String tokenFor(User user) {
         var now = Instant.now();
         var claims = JwtClaimsSet.builder().issuer(JwtConfiguration.ISSUER)
-                .audience(List.of(JwtConfiguration.AUDIENCE)).subject(actor.getId().toString())
+                .audience(List.of(JwtConfiguration.AUDIENCE)).subject(user.getId().toString())
                 .issuedAt(now).expiresAt(now.plusSeconds(300)).build();
         var header = JwsHeader.with(JwtConfiguration.ALGORITHM).build();
         return encoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();
@@ -149,5 +153,89 @@ class CommentApiTest extends PostgresTestSupport {
     private void assertNoComments() {
         assertThat(database.queryForObject("SELECT count(*) FROM comments WHERE ticket_id = ?", Integer.class, id))
                 .isZero();
+    }
+
+    private HttpResponse<String> get(String token, UUID ticketId, String query) throws Exception {
+        var uri = URI.create("http://localhost:" + port + "/api/v1/tickets/" + ticketId + "/comments" + query);
+        var request = HttpRequest.newBuilder(uri);
+        if (token != null) {
+            request.header("Authorization", "Bearer " + token);
+        }
+        try (var client = HttpClient.newHttpClient()) {
+            return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
+        }
+    }
+
+    private CommentController.CommentPage page(String token, String query) throws Exception {
+        var response = get(token, id, query);
+        assertThat(response.statusCode()).isEqualTo(200);
+        return json.readValue(response.body(), CommentController.CommentPage.class);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Role.class, names = {"AGENT", "ADMIN"})
+    void ownerAndStaffShareTheConversationAfterClosure(Role role) throws Exception {
+        var staff = setup(role, false);
+        var customer = tokenFor(owner);
+        assertThat(page(customer, "")).isEqualTo(new CommentController.CommentPage(List.of(), 0, 20, 0, 0));
+        var first = post(customer, id.toString(), "{\"content\":\"Question\"}");
+        database.update("UPDATE tickets SET status = 'CLOSED' WHERE id = ?", id);
+        var second = post(staff, id.toString(), "{\"content\":\"Answer\"}");
+        var expected = List.of(json.readValue(first.body(), CommentResponse.class),
+                json.readValue(second.body(), CommentResponse.class));
+        for (var token : List.of(customer, staff)) {
+            assertThat(page(token, "").items()).containsExactlyElementsOf(expected);
+        }
+        tickets.deleteById(id);
+        assertThat(get(staff, id, "").statusCode()).isEqualTo(404);
+        assertThat(post(staff, id.toString(), "{\"content\":\"Hello\"}").statusCode()).isEqualTo(404);
+    }
+
+    @Test
+    void ordersByTimestampThenUuidAcrossPagesAndScopesCounts() throws Exception {
+        var token = setup(Role.CUSTOMER, true);
+        var other = tickets.save(new Ticket("Another", "Details", owner, Priority.LOW));
+        try {
+            post(token, other.getId().toString(), "{\"content\":\"Unrelated\"}");
+            database.update("""
+                    INSERT INTO comments (id, ticket_id, author_id, content, created_at) VALUES
+                    ('00000000-0000-0000-0000-000000000002', ?, ?, 'Third', '2026-02-02'),
+                    ('00000000-0000-0000-0000-000000000001', ?, ?, 'Second', '2026-02-02'),
+                    ('00000000-0000-0000-0000-000000000003', ?, ?, 'First', '2026-02-01')
+                    """, id, owner.getId(), id, owner.getId(), id, owner.getId());
+            var first = page(token, "?size=2");
+            assertThat(first.items()).extracting(CommentResponse::content).containsExactly("First", "Second");
+            assertThat(first.totalElements()).isEqualTo(3);
+            assertThat(first.totalPages()).isEqualTo(2);
+            assertThat(page(token, "?page=1&size=2").items()).extracting(CommentResponse::content)
+                    .containsExactly("Third");
+            assertThat(page(token, "?page=2&size=2"))
+                    .isEqualTo(new CommentController.CommentPage(List.of(), 2, 2, 3, 2));
+        } finally {
+            tickets.delete(other);
+        }
+    }
+
+    @Test
+    void hidesCommentsAndTotalsFromOtherCustomers() throws Exception {
+        var token = setup(Role.CUSTOMER, false);
+        assertThat(post(tokenFor(owner), id.toString(), "{\"content\":\"Private\"}").statusCode()).isEqualTo(201);
+        assertThat(get(null, id, "").statusCode()).isEqualTo(401);
+        for (var target : List.of(id, UUID.randomUUID())) {
+            var response = get(token, target, "");
+            assertThat(response.statusCode()).isEqualTo(404);
+            assertThat(response.body()).doesNotContain("Private", "items", "totalElements", "totalPages");
+        }
+    }
+
+    @Test
+    void rejectsInvalidPagination() throws Exception {
+        var token = setup(Role.CUSTOMER, true);
+        for (var query : List.of("?page=-1", "?page=", "?page=1&page=2", "?size=101", "?size=0",
+                "?size=1.5", "?page=2147483647", "?size=9999999999", "?sort=id")) {
+            var response = get(token, id, query);
+            assertThat(response.statusCode()).as(query).isEqualTo(400);
+            assertThat(json.readTree(response.body()).has("errors")).isTrue();
+        }
     }
 }
