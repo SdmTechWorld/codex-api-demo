@@ -44,8 +44,8 @@ class TicketController {
     @GetMapping
     TicketPage list(@AuthenticationPrincipal UserResponse actor,
                     @RequestParam MultiValueMap<String, String> params) {
-        if (!Set.of("page", "size", "q").containsAll(params.keySet())) {
-            throw new InvalidInput("query", "Only page, size and q are supported.");
+        if (!Set.of("page", "size", "q", "status", "priority", "assignedTo").containsAll(params.keySet())) {
+            throw new InvalidInput("query", "Unsupported ticket query parameter.");
         }
         int page = number(params, "page", 0);
         int size = number(params, "size", 20);
@@ -55,19 +55,41 @@ class TicketController {
         if ((long) page * size > Integer.MAX_VALUE) {
             throw new InvalidInput("page", "Page offset is too large.");
         }
-        var result = service.list(actor, searchTerm(params), page, size);
+        var assignedTo = single(params, "assignedTo");
+        boolean unassigned = "unassigned".equals(assignedTo);
+        var agentId = assignedTo == null || unassigned ? null : parseId(assignedTo, "assignedTo");
+        var filters = new TicketFilters(searchTerm(params), enumFilter(params, "status", TicketStatus.class),
+                enumFilter(params, "priority", Priority.class), agentId, unassigned);
+        var result = service.list(actor, filters, page, size);
         return new TicketPage(result.getContent(), page, size, result.getTotalElements(), result.getTotalPages());
     }
 
-    private String searchTerm(MultiValueMap<String, String> params) {
-        var values = params.get("q");
+    private String single(MultiValueMap<String, String> params, String field) {
+        var values = params.get(field);
         if (values == null) {
             return null;
         }
         if (values.size() != 1) {
-            throw new InvalidInput("q", "Supply a single search term.");
+            throw new InvalidInput(field, "Supply a single value.");
         }
-        var term = values.getFirst().strip();
+        return values.getFirst();
+    }
+
+    private <E extends Enum<E>> E enumFilter(MultiValueMap<String, String> params, String field, Class<E> type) {
+        var value = single(params, field);
+        try {
+            return value == null ? null : Enum.valueOf(type, value);
+        } catch (IllegalArgumentException invalid) {
+            throw new InvalidInput(field, "Unknown " + field + ".");
+        }
+    }
+
+    private String searchTerm(MultiValueMap<String, String> params) {
+        var value = single(params, "q");
+        if (value == null) {
+            return null;
+        }
+        var term = value.strip();
         if (term.isEmpty() || term.indexOf(0) >= 0 || term.codePointCount(0, term.length()) > 100) {
             throw new InvalidInput("q", "Use 1 to 100 characters without null bytes.");
         }
@@ -164,14 +186,18 @@ class TicketController {
     }
 
     private UUID parseId(String id) {
+        return parseId(id, "id");
+    }
+
+    private UUID parseId(String id, String field) {
         UUID ticketId;
         try {
             ticketId = UUID.fromString(id);
         } catch (IllegalArgumentException invalid) {
-            throw new InvalidInput("id", "Expected a UUID.");
+            throw new InvalidInput(field, "Expected a UUID.");
         }
         if (!ticketId.toString().equalsIgnoreCase(id)) {
-            throw new InvalidInput("id", "Expected a UUID.");
+            throw new InvalidInput(field, "Expected a UUID.");
         }
         return ticketId;
     }

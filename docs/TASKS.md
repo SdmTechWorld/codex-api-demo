@@ -55,7 +55,7 @@ Work in phase order unless dependencies are already met. Each task includes its 
 ## 6. Search and reporting
 
 - [x] P6-01 Add title and description search within the caller's visible tickets.
-- [ ] P6-02 Combine status, priority and assignee filters, including unassigned tickets.
+- [x] P6-02 Combine status, priority and assignee filters, including unassigned tickets.
 - [ ] P6-03 Add bounded pagination, allowed sort fields and a deterministic tie-breaker.
 - [ ] P6-04 Specify dashboard permissions and count tickets by status and priority.
 - [ ] P6-05 Report unassigned totals and per-agent workloads. Test empty and mixed datasets.

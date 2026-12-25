@@ -622,4 +622,66 @@ class TicketApiTest extends PostgresTestSupport {
             assertThat(response.statusCode()).as(term).isEqualTo(400);
         }
     }
+
+    private TicketController.TicketPage filtered(String token, String query) throws Exception {
+        var response = get(token, "/api/v1/tickets?" + query);
+        assertThat(response.statusCode()).as(query).isEqualTo(200);
+        return json.readValue(response.body(), TicketController.TicketPage.class);
+    }
+
+    @Test
+    void combinesFiltersBeforeCountingVisibleTickets() throws Exception {
+        var token = authenticate(Role.CUSTOMER);
+        var owner = users.findById(creatorId).orElseThrow();
+        var match = tickets.save(new Ticket("Report", "Details", owner, Priority.HIGH));
+        tickets.save(new Ticket("Details", "Report", owner, Priority.LOW));
+        tickets.save(new Ticket("Other", "Report", owner, Priority.HIGH));
+        var closed = tickets.save(new Ticket("Details", "Report", owner, Priority.HIGH));
+        database.update("UPDATE tickets SET status = 'CLOSED' WHERE id = ?", closed.getId());
+        anotherCustomersTicket();
+        var page = filtered(token, "q=details&priority=HIGH&status=OPEN&assignedTo=unassigned&size=1");
+        assertThat(page.items()).extracting(TicketResponse::id).containsExactly(match.getId());
+        assertThat(page.totalElements()).isOne();
+        assertThat(page.totalPages()).isOne();
+        assertThat(filtered(token, "status=CLOSED").items()).extracting(TicketResponse::id)
+                .containsExactly(closed.getId());
+        assertThat(filtered(token, "priority=LOW").totalElements()).isOne();
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Role.class, names = {"AGENT", "ADMIN"})
+    void staffCanDistinguishAssignedAndUnassignedTickets(Role role) throws Exception {
+        var token = authenticate(role);
+        var target = role == Role.AGENT ? creatorId : agent();
+        var assigned = ownTicket();
+        var unassigned = ownTicket();
+        assertThat(assign(token, assigned, target).statusCode()).isEqualTo(200);
+        var query = "q=original&priority=CRITICAL&status=OPEN&assignedTo=";
+        assertThat(filtered(token, query + target).items()).extracting(TicketResponse::id).containsExactly(assigned);
+        assertThat(filtered(token, query + "unassigned").items()).extracting(TicketResponse::id)
+                .containsExactly(unassigned);
+        assertThat(filtered(token, "assignedTo=" + UUID.randomUUID()).totalElements()).isZero();
+    }
+
+    @Test
+    void rejectsInvalidOrRepeatedFilters() throws Exception {
+        var token = authenticate(Role.CUSTOMER);
+        for (var query : List.of("status=open", "status=", "status=OPEN&status=OPEN", "priority=URGENT",
+                "priority=1", "priority=LOW&priority=HIGH", "assignedTo=", "assignedTo=UNASSIGNED",
+                "assignedTo=1-2-3-4-5", "assignedTo=unassigned&assignedTo=unassigned")) {
+            var response = get(token, "/api/v1/tickets?" + query);
+            assertThat(response.statusCode()).as(query).isEqualTo(400);
+            assertThat(json.readTree(response.body()).has("errors")).isTrue();
+        }
+    }
+
+    @Test
+    void usesDatabaseCaseRulesForBothTermAndTitle() throws Exception {
+        var token = authenticate(Role.CUSTOMER);
+        var owner = users.findById(creatorId).orElseThrow();
+        var ticket = tickets.save(new Ticket("ΟΣΑ", "Report", owner, Priority.LOW));
+        // Java lowercases the final sigma of this substring differently from PostgreSQL.
+        assertThat(search(token, "%CE%9F%CE%A3").items()).extracting(TicketResponse::id)
+                .containsExactly(ticket.getId());
+    }
 }
