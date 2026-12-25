@@ -281,3 +281,21 @@ change. Repeating the current priority preserves the timestamp.
 Missing, null or unknown priorities and extra fields return 400. Missing or
 invalid credentials return 401. Customers receive 403 even on their own
 tickets. Staff receive 404 for a missing ticket.
+
+## Add a ticket comment
+
+Ticket creators, agents and administrators can send
+`POST /api/v1/tickets/{id}/comments` with a bearer token, even after closure.
+
+```json
+{"content":"The issue still occurs after signing in again."}
+```
+
+Supply only `content`. The API trims surrounding whitespace and accepts
+1–2,000 Unicode code points of plain text, preserving internal line breaks.
+Success returns 201 with `id`, `ticketId`, `authorId`, `content` and `createdAt`.
+The ticket ID comes from the URL, the author from the authenticated account
+and the timestamp from PostgreSQL. Posting leaves the ticket unchanged.
+
+Invalid content, extra fields and malformed IDs return 400. Missing or
+invalid credentials return 401. Missing and hidden tickets both return 404.
