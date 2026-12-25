@@ -304,4 +304,59 @@ class TicketApiTest extends PostgresTestSupport {
         }
         assertThat(stored(id)).isEqualTo(before);
     }
+
+    private HttpResponse<String> delete(String token, String id) throws Exception {
+        var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/tickets/" + id))
+                .DELETE();
+        if (token != null) {
+            request.header("Authorization", "Bearer " + token);
+        }
+        try (var client = HttpClient.newHttpClient()) {
+            return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
+        }
+    }
+
+    private void comment(UUID ticketId, UUID authorId) {
+        database.update("INSERT INTO comments (ticket_id, author_id, content) VALUES (?, ?, 'Details')",
+                ticketId, authorId);
+    }
+
+    private int commentCount(UUID ticketId) {
+        return database.queryForObject("SELECT count(*) FROM comments WHERE ticket_id = ?", Integer.class, ticketId);
+    }
+
+    @Test
+    void adminDeletesOnlySelectedTicketAndItsComments() throws Exception {
+        var token = authenticate(Role.ADMIN);
+        var target = anotherCustomersTicket().getId();
+        var retained = ownTicket();
+        comment(target, other.getId());
+        comment(target, creatorId);
+        comment(retained, creatorId);
+
+        var response = delete(token, target.toString());
+        assertThat(response.statusCode()).isEqualTo(204);
+        assertThat(response.body()).isEmpty();
+        assertThat(tickets.existsById(target)).isFalse();
+        assertThat(commentCount(target)).isZero();
+        assertThat(tickets.existsById(retained)).isTrue();
+        assertThat(commentCount(retained)).isOne();
+        assertThat(users.existsById(other.getId())).isTrue();
+        assertThat(get(token, "/api/v1/tickets/" + target).statusCode()).isEqualTo(404);
+        assertThat(delete(token, target.toString()).statusCode()).isEqualTo(404);
+        assertThat(delete(token, "invalid").statusCode()).isEqualTo(400);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Role.class, names = {"CUSTOMER", "AGENT"})
+    void deniesDeletionEvenForTheCreator(Role role) throws Exception {
+        var token = authenticate(role);
+        var id = ownTicket();
+        comment(id, creatorId);
+        assertThat(delete(null, id.toString()).statusCode()).isEqualTo(401);
+        assertThat(delete(token, id.toString()).statusCode()).isEqualTo(403);
+        assertThat(delete(token, UUID.randomUUID().toString()).statusCode()).isEqualTo(403);
+        assertThat(tickets.existsById(id)).isTrue();
+        assertThat(commentCount(id)).isOne();
+    }
 }

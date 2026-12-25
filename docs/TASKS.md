@@ -38,7 +38,7 @@ Work in phase order unless dependencies are already met. Each task includes its 
 - [x] P4-02 Create OPEN tickets with the authenticated creator and return 201 with a Location header.
 - [x] P4-03 Implement list and detail queries scoped to customer ownership or staff access.
 - [x] P4-04 Specify edit permissions and implement detail updates without changing protected fields.
-- [ ] P4-05 Specify deletion and comment retention rules. Implement admin-only deletion.
+- [x] P4-05 Specify deletion and comment retention rules. Implement admin-only deletion.
 
 **Done when** CRUD tests cover each role and a second customer cannot access another customer's tickets.
 
