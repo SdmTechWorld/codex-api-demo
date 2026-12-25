@@ -3,7 +3,6 @@ package com.sdmtechworld.ticketmanager.user;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
@@ -19,6 +18,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import com.sdmtechworld.ticketmanager.validation.UuidFormat;
 
 @RestController
 @RequestMapping("/api/v1/users")
@@ -68,15 +69,7 @@ class UserManagementController {
     @PatchMapping("/{id}/role")
     UserResponse changeRole(@AuthenticationPrincipal UserResponse actor,
                             @PathVariable String id, @RequestBody RoleRequest request) {
-        UUID target;
-        try {
-            target = UUID.fromString(id);
-            if (!target.toString().equalsIgnoreCase(id)) {
-                throw new InvalidInput("id", "Expected a UUID.");
-            }
-        } catch (IllegalArgumentException invalid) {
-            throw new InvalidInput("id", "Expected a UUID.");
-        }
+        var target = UuidFormat.parse(id).orElseThrow(() -> new InvalidInput("id", "Expected a UUID."));
         Role role;
         try {
             role = Role.valueOf(request.role() == null ? "" : request.role());

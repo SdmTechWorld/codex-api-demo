@@ -23,6 +23,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.sdmtechworld.ticketmanager.user.UserResponse;
+import com.sdmtechworld.ticketmanager.validation.UuidFormat;
 
 @RestController
 @Profile("!default")
@@ -77,15 +78,7 @@ class CommentController {
     }
 
     private UUID parseId(String id) {
-        try {
-            var uuid = UUID.fromString(id);
-            if (uuid.toString().equalsIgnoreCase(id)) {
-                return uuid;
-            }
-        } catch (IllegalArgumentException invalid) {
-            throw new InvalidInput("id", "Expected a UUID.");
-        }
-        throw new InvalidInput("id", "Expected a UUID.");
+        return UuidFormat.parse(id).orElseThrow(() -> new InvalidInput("id", "Expected a UUID."));
     }
 
     private static class TicketNotFound extends RuntimeException {}

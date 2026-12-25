@@ -64,7 +64,7 @@ Work in phase order unless dependencies are already met. Each task includes its 
 
 ## 7. Validation and API documentation
 
-- [ ] P7-01 Audit DTO validation across endpoints and check malformed JSON and invalid identifiers.
+- [x] P7-01 Audit DTO validation across endpoints and check malformed JSON and invalid identifiers.
 - [ ] P7-02 Standardize errors with ProblemDetail and centralized exception handling. Exclude sensitive details.
 - [ ] P7-03 Add OpenAPI and Swagger UI with bearer authentication and documented access rules.
 - [ ] P7-04 Document examples, error responses, filters and pagination under /api/v1.
