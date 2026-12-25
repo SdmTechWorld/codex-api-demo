@@ -33,6 +33,39 @@ class PersistenceTest extends PostgresTestSupport {
                 .getSingleResult()).isEqualTo(42);
     }
 
+    @Test
+    void upgradingExistingTicketsAddsCommentsAndRerunsWithoutDataLoss() {
+        var source = jdbc.getDataSource();
+        var previous = Flyway.configure().dataSource(source).defaultSchema("upgrade_test")
+                .target("2").load();
+        assertThat(previous.migrate().migrationsExecuted).isEqualTo(2);
+        var owner = jdbc.queryForObject("""
+                INSERT INTO upgrade_test.users (name, email, password_hash, role)
+                VALUES ('Owner', 'owner@example.org', 'test-hash', 'CUSTOMER') RETURNING id
+                """, UUID.class);
+        var ticket = jdbc.queryForObject("""
+                INSERT INTO upgrade_test.tickets (title, description, created_by)
+                VALUES ('Existing ticket', 'Before upgrade', ?) RETURNING id
+                """, UUID.class, owner);
+
+        var current = Flyway.configure().dataSource(source).defaultSchema("upgrade_test").load();
+        assertThat(current.migrate().migrationsExecuted).isPositive();
+        var comment = jdbc.queryForObject("""
+                INSERT INTO upgrade_test.comments (ticket_id, author_id, content)
+                VALUES (?, ?, 'After upgrade') RETURNING id
+                """, UUID.class, ticket, owner);
+        current.validate();
+        assertThat(current.migrate().migrationsExecuted).isZero();
+        assertThat(jdbc.queryForObject("""
+                SELECT c.content FROM upgrade_test.comments c
+                JOIN upgrade_test.tickets t ON t.id = c.ticket_id
+                JOIN upgrade_test.users u ON u.id = t.created_by
+                WHERE c.id = ? AND t.id = ? AND u.id = ? AND c.author_id = u.id
+                  AND t.title = 'Existing ticket' AND t.description = 'Before upgrade'
+                  AND u.email = 'owner@example.org'
+                """, String.class, comment, ticket, owner)).isEqualTo("After upgrade");
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"CUSTOMER", "AGENT", "ADMIN"})
     @Transactional

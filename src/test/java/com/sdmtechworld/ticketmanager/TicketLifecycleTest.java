@@ -23,7 +23,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"spring.profiles.active=test", "spring.application.name=ticket-lifecycle-test"})
-@DirtiesContext
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 class TicketLifecycleTest extends PostgresTestSupport {
     @LocalServerPort
     private int port;
@@ -90,6 +90,57 @@ class TicketLifecycleTest extends PostgresTestSupport {
         }
     }
 
+    @Test
+    void demotionImmediatelyRestoresOwnerOnlyVisibilityForAnExistingToken() throws Exception {
+        new AdminBootstrap(jdbc, transactions, validator)
+                .create("Admin", "admin@example.org", password.toCharArray());
+        try (var client = HttpClient.newHttpClient()) {
+            var api = new Api(client);
+            var admin = api.login("admin");
+            var ownerId = api.register("owner");
+            var owner = api.login("owner");
+            var candidateId = api.register("candidate");
+            var rolePath = "/users/" + candidateId + "/role";
+            api.patch(admin, rolePath, "role", "AGENT");
+            var candidate = api.login("candidate");
+
+            var details = Map.of("title", "Shared search term", "description", "Private details");
+            var ticket = api.request(owner, "POST", "/tickets", details, 201);
+            var own = api.request(candidate, "POST", "/tickets", details, 201);
+            var path = "/tickets/" + ticket.get("id").asString();
+            var comments = path + "/comments";
+            var original = api.comment(owner, comments, ownerId, "Private message");
+            var search = "/tickets?q=shared&size=1";
+            assertThat(api.get(candidate, search).get("totalElements").asInt()).isEqualTo(2);
+            assertThat(api.get(candidate, comments).at("/items/0")).isEqualTo(original);
+
+            for (var token : new String[] {owner, candidate}) {
+                api.request(token, "GET", "/users", null, 403);
+                api.request(token, "PATCH", rolePath, Map.of("role", "ADMIN"), 403);
+                api.request(token, "DELETE", path, null, 403);
+            }
+            api.patch(admin, rolePath, "role", "CUSTOMER");
+            assertThat(api.get(candidate, "/auth/me").get("role").asString()).isEqualTo("CUSTOMER");
+            api.request(candidate, "GET", "/dashboard/stats", null, 403);
+            api.request(candidate, "GET", path, null, 404);
+            api.request(candidate, "PUT", path, Map.of("title", "Changed", "description", "Changed"), 404);
+            api.request(candidate, "GET", comments, null, 404);
+            api.request(candidate, "POST", comments, Map.of("content", "Changed"), 404);
+            api.request(owner, "PATCH", path + "/priority", Map.of("priority", "HIGH"), 403);
+            api.request(owner, "PATCH", path + "/status", Map.of("status", "IN_PROGRESS"), 403);
+
+            var visible = api.get(candidate, search);
+            assertThat(visible.get("totalElements").asInt()).isOne();
+            assertThat(visible.get("totalPages").asInt()).isOne();
+            assertThat(visible.at("/items/0")).isEqualTo(own);
+            assertThat(api.get(candidate, search + "&page=1").get("items").size()).isZero();
+            assertThat(api.get(owner, path)).isEqualTo(ticket);
+            var history = api.get(owner, comments);
+            assertThat(history.get("totalElements").asInt()).isOne();
+            assertThat(history.at("/items/0")).isEqualTo(original);
+        }
+    }
+
     private class Api {
         private final HttpClient client;
 
@@ -142,9 +193,10 @@ class TicketLifecycleTest extends PostgresTestSupport {
                 builder.header("Authorization", "Bearer " + token);
             }
             if (body != null) {
-                builder.header("Content-Type", "application/json")
-                        .method(method, HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body)));
+                builder.header("Content-Type", "application/json");
             }
+            builder.method(method, body == null ? HttpRequest.BodyPublishers.noBody()
+                    : HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body)));
             var response = client.send(builder.build(), HttpResponse.BodyHandlers.ofString());
             assertThat(response.statusCode()).as("%s %s", method, path).isEqualTo(expected);
             return json.readTree(response.body());
