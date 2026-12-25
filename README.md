@@ -205,6 +205,22 @@ even after assignment. Agents and administrators see all tickets.
 - `GET /api/v1/tickets/{id}` follows the creation response's `Location`.
   A malformed UUID returns 400. Missing and hidden tickets both return 404.
 
+### Filter tickets
+
+`GET /api/v1/tickets?q=dashboard&status=OPEN&priority=HIGH&assignedTo=unassigned`
+returns visible, open, high-priority tickets with no assignee and “dashboard”
+in the title or description. Each supplied condition must match.
+
+| Parameter | Accepted values |
+|---|---|
+| `status` | `OPEN`, `IN_PROGRESS`, `RESOLVED`, `CLOSED` |
+| `priority` | `LOW`, `MEDIUM`, `HIGH`, `CRITICAL` |
+| `assignedTo` | An agent UUID or `unassigned` |
+
+Omit a filter to include all values. Use each parameter at most once.
+Invalid values return 400. A valid UUID with no visible matches returns an
+empty page. Filters apply before pagination and counting.
+
 ## Edit a ticket
 
 Send `PUT /api/v1/tickets/{id}` with a bearer token and both text fields.
