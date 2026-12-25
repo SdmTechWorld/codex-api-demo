@@ -567,4 +567,59 @@ class TicketApiTest extends PostgresTestSupport {
         assertThat(patch(token, path, body).statusCode()).isEqualTo(403);
         assertThat(stored(id)).isEqualTo(before);
     }
+
+    private TicketController.TicketPage search(String token, String query) throws Exception {
+        var response = get(token, "/api/v1/tickets?q=" + query);
+        assertThat(response.statusCode()).isEqualTo(200);
+        return json.readValue(response.body(), TicketController.TicketPage.class);
+    }
+
+    @Test
+    void searchesBothFieldsWithinCustomerVisibilityBeforePaging() throws Exception {
+        var token = authenticate(Role.CUSTOMER);
+        var owner = users.findById(creatorId).orElseThrow();
+        var title = tickets.save(new Ticket("View details", "First", owner, Priority.LOW));
+        var description = tickets.save(new Ticket("Report", "More DETAILS here", owner, Priority.HIGH));
+        tickets.save(new Ticket("Unrelated", "No match", owner, Priority.LOW));
+        anotherCustomersTicket();
+        var results = search(token, "%20eTaIL%20");
+        assertThat(results.items()).extracting(TicketResponse::id)
+                .containsExactlyInAnyOrder(title.getId(), description.getId());
+        var first = search(token, "etail&size=1");
+        assertThat(first.totalElements()).isEqualTo(2);
+        assertThat(first.totalPages()).isEqualTo(2);
+        assertThat(first.items()).containsExactly(results.items().getFirst());
+        assertThat(search(token, "etail&size=1&page=1").items()).containsExactly(results.items().getLast());
+        assertThat(search(token, "private")).isEqualTo(new TicketController.TicketPage(List.of(), 0, 20, 0, 0));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Role.class, names = {"AGENT", "ADMIN"})
+    void staffCanSearchAcrossOwners(Role role) throws Exception {
+        var token = authenticate(role);
+        var mine = ownTicket();
+        var theirs = anotherCustomersTicket();
+        assertThat(search(token, "dEtAiLs").items()).extracting(TicketResponse::id)
+                .contains(mine, theirs.getId());
+    }
+
+    @Test
+    void treatsSearchMetacharactersLiterally() throws Exception {
+        var token = authenticate(Role.CUSTOMER);
+        var owner = users.findById(creatorId).orElseThrow();
+        var percent = tickets.save(new Ticket("100% done", "Progress", owner, Priority.LOW));
+        var underscore = tickets.save(new Ticket("Error", "code_42", owner, Priority.HIGH));
+        assertThat(search(token, "%25").items()).extracting(TicketResponse::id).containsExactly(percent.getId());
+        assertThat(search(token, "_").items()).extracting(TicketResponse::id).containsExactly(underscore.getId());
+    }
+
+    @Test
+    void validatesSearchAfterTrimming() throws Exception {
+        var token = authenticate(Role.CUSTOMER);
+        assertThat(search(token, "%20" + "x".repeat(100) + "%20").items()).isEmpty();
+        for (var term : List.of("", "%20", "x".repeat(101), "one&q=two", "%00")) {
+            var response = get(token, "/api/v1/tickets?q=" + term);
+            assertThat(response.statusCode()).as(term).isEqualTo(400);
+        }
+    }
 }

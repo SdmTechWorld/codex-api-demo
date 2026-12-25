@@ -196,7 +196,12 @@ even after assignment. Agents and administrators see all tickets.
   breaking ties by ascending UUID. The response includes `items`, `page`,
   `size`, `totalElements` and `totalPages`. Totals count only visible tickets.
   Page numbering starts at 0 and size defaults to 20 (range 1–100).
-  Only `page` and `size` are supported. Invalid or repeated parameters return 400.
+  Use `q` to search the title or description, for example
+  `GET /api/v1/tickets?q=dashboard&page=0&size=10`. Search matches a literal
+  substring regardless of case. Encode a percent sign as `%25`. Both percent
+  signs and underscores match literally. Supply 1–100 Unicode code points
+  after trimming. Counts include only visible matches. Invalid, unknown or
+  repeated parameters return 400.
 - `GET /api/v1/tickets/{id}` follows the creation response's `Location`.
   A malformed UUID returns 400. Missing and hidden tickets both return 404.
 
