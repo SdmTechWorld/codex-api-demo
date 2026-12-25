@@ -2,7 +2,7 @@
 
 Tasks P6-04, P6-05
 
-GET /dashboard/stats returns 200 for staff and 403 for customers. Use one consistent database snapshot across all counts. The endpoint has no filters.
+GET /dashboard/stats returns 200 for AGENT and ADMIN, 403 for CUSTOMER and 401 for missing or invalid credentials. Use one consistent database snapshot across all counts. Reject query parameters with 400.
 
 - total, byStatus and byPriority include every existing ticket, including closed tickets. Include zero counts for every enum value.
 - Active means OPEN or IN_PROGRESS. unassignedActive counts active tickets without an assignee.

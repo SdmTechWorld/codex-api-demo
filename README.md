@@ -348,3 +348,20 @@ last returns 200 with an empty `items` array.
 Pages start at 0. Size defaults to 20 and accepts 1–100. Invalid, repeated
 or unknown parameters return 400. Missing or invalid credentials return
 401. Missing and hidden tickets return 404 without revealing comment counts.
+
+## Dashboard statistics
+
+Agents and administrators can send `GET /api/v1/dashboard/stats` with a bearer
+token. The dashboard counts every existing ticket, including resolved and
+closed tickets. Each breakdown sums to `total` and includes zero counts.
+
+```json
+{
+  "total": 3,
+  "byStatus": {"OPEN": 1, "IN_PROGRESS": 1, "RESOLVED": 0, "CLOSED": 1},
+  "byPriority": {"LOW": 1, "MEDIUM": 1, "HIGH": 1, "CRITICAL": 0}
+}
+```
+
+The endpoint accepts no query parameters (400). Missing or invalid credentials
+return 401. Customers receive 403.
