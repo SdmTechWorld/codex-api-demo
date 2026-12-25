@@ -67,7 +67,7 @@ Work in phase order unless dependencies are already met. Each task includes its 
 - [x] P7-01 Audit DTO validation across endpoints and check malformed JSON and invalid identifiers.
 - [x] P7-02 Standardize errors with ProblemDetail and centralized exception handling. Exclude sensitive details.
 - [x] P7-03 Add OpenAPI and Swagger UI with bearer authentication and documented access rules.
-- [ ] P7-04 Document examples, error responses, filters and pagination under /api/v1.
+- [x] P7-04 Document examples, error responses, filters and pagination under /api/v1.
 
 **Done when** the generated contract matches HTTP tests and Swagger UI can exercise the documented workflow.
 
