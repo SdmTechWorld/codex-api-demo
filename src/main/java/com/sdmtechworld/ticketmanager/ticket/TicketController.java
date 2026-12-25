@@ -8,6 +8,7 @@ import java.util.UUID;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import org.springframework.context.annotation.Profile;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -44,7 +45,7 @@ class TicketController {
     @GetMapping
     TicketPage list(@AuthenticationPrincipal UserResponse actor,
                     @RequestParam MultiValueMap<String, String> params) {
-        if (!Set.of("page", "size", "q", "status", "priority", "assignedTo").containsAll(params.keySet())) {
+        if (!Set.of("page", "size", "q", "status", "priority", "assignedTo", "sort").containsAll(params.keySet())) {
             throw new InvalidInput("query", "Unsupported ticket query parameter.");
         }
         int page = number(params, "page", 0);
@@ -60,8 +61,20 @@ class TicketController {
         var agentId = assignedTo == null || unassigned ? null : parseId(assignedTo, "assignedTo");
         var filters = new TicketFilters(searchTerm(params), enumFilter(params, "status", TicketStatus.class),
                 enumFilter(params, "priority", Priority.class), agentId, unassigned);
-        var result = service.list(actor, filters, page, size);
+        var result = service.list(actor, filters, page, size, order(single(params, "sort")));
         return new TicketPage(result.getContent(), page, size, result.getTotalElements(), result.getTotalPages());
+    }
+
+    private Sort.Order order(String value) {
+        return switch (value == null ? "createdAt,desc" : value) {
+            case "createdAt,desc" -> Sort.Order.desc("createdAt");
+            case "createdAt,asc" -> Sort.Order.asc("createdAt");
+            case "updatedAt,desc" -> Sort.Order.desc("updatedAt");
+            case "updatedAt,asc" -> Sort.Order.asc("updatedAt");
+            case "title,desc" -> Sort.Order.desc("title");
+            case "title,asc" -> Sort.Order.asc("title");
+            default -> throw new InvalidInput("sort", "Use createdAt, updatedAt or title followed by ,asc or ,desc.");
+        };
     }
 
     private String single(MultiValueMap<String, String> params, String field) {

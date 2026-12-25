@@ -106,8 +106,8 @@ class TicketService {
     }
 
     @Transactional(readOnly = true)
-    public Page<TicketResponse> list(UserResponse actor, TicketFilters filters, int page, int size) {
-        var pageable = PageRequest.of(page, size, Sort.by(Sort.Order.desc("createdAt"), Sort.Order.asc("id")));
+    public Page<TicketResponse> list(UserResponse actor, TicketFilters filters, int page, int size, Sort.Order order) {
+        var pageable = PageRequest.of(page, size, Sort.by(order, Sort.Order.asc("id")));
         return tickets.findAll(filters.visibleTo(actor), pageable).map(TicketResponse::from);
     }
 
