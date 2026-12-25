@@ -514,4 +514,57 @@ class TicketApiTest extends PostgresTestSupport {
         assertThat(status(token, id, "IN_PROGRESS").statusCode()).isEqualTo(403);
         assertThat(stored(id)).isEqualTo(before);
     }
+
+    @ParameterizedTest
+    @EnumSource(value = Role.class, names = {"AGENT", "ADMIN"})
+    void staffCanChangePriorityWithoutChangingOtherFields(Role role) throws Exception {
+        var token = authenticate(role);
+        var id = ownTicket();
+        assertThat(assign(token, id, agent()).statusCode()).isEqualTo(200);
+        database.update("UPDATE tickets SET status = 'CLOSED' WHERE id = ?", id);
+        var previous = stored(id);
+        var path = "tickets/" + id + "/priority";
+        for (var priority : List.of(Priority.LOW, Priority.MEDIUM, Priority.HIGH, Priority.CRITICAL)) {
+            var body = "{\"priority\":\"" + priority + "\"}";
+            var response = patch(token, path, body);
+            assertThat(response.statusCode()).isEqualTo(200);
+            var result = json.readValue(response.body(), TicketResponse.class);
+            assertThat(result.priority()).isEqualTo(priority);
+            assertThat(result.updatedAt()).isAfter(previous.updatedAt());
+            assertThat(result).usingRecursiveComparison().ignoringFields("priority", "updatedAt").isEqualTo(previous);
+            assertThat(stored(id)).isEqualTo(result);
+            var repeat = patch(token, path, body);
+            assertThat(repeat.statusCode()).isEqualTo(200);
+            assertThat(json.readValue(repeat.body(), TicketResponse.class)).isEqualTo(result);
+            assertThat(stored(id)).isEqualTo(result);
+            previous = result;
+        }
+    }
+
+    @Test
+    void rejectsInvalidPriorityWithoutWriting() throws Exception {
+        var token = authenticate(Role.AGENT);
+        var id = ownTicket();
+        var before = stored(id);
+        for (var body : List.of("{}", "{\"priority\":null}", "{\"priority\":1}", "{\"priority\":\"URGENT\"}",
+                "{\"priority\":\"high\"}", "{\"priority\":\" HIGH \"}", "{\"priority\":\"LOW\",\"status\":\"OPEN\"}")) {
+            var response = patch(token, "tickets/" + id + "/priority", body);
+            assertThat(response.statusCode()).as(body).isEqualTo(400);
+            assertThat(stored(id)).isEqualTo(before);
+        }
+        assertThat(patch(token, "tickets/" + UUID.randomUUID() + "/priority", "{\"priority\":\"HIGH\"}")
+                .statusCode()).isEqualTo(404);
+    }
+
+    @Test
+    void deniesPriorityChangesEvenForCustomerOwner() throws Exception {
+        var token = authenticate(Role.CUSTOMER);
+        var id = ownTicket();
+        var before = stored(id);
+        var path = "tickets/" + id + "/priority";
+        var body = "{\"priority\":\"HIGH\"}";
+        assertThat(patch(null, path, body).statusCode()).isEqualTo(401);
+        assertThat(patch(token, path, body).statusCode()).isEqualTo(403);
+        assertThat(stored(id)).isEqualTo(before);
+    }
 }

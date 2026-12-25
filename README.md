@@ -264,3 +264,20 @@ status preserves `updatedAt`.
 An unknown status or malformed request returns 400. A known status that
 would violate the workflow returns 409. Missing or invalid credentials
 return 401, customers receive 403 and a missing ticket returns 404 for staff.
+
+## Change ticket priority
+
+Agents and administrators can send `PATCH /api/v1/tickets/{id}/priority`
+with a bearer token in any ticket state. Send exactly one field.
+
+```json
+{"priority":"HIGH"}
+```
+
+Use `LOW`, `MEDIUM`, `HIGH` or `CRITICAL` with the exact capitalization shown.
+Success returns 200 with the saved ticket. Only the priority and `updatedAt`
+change. Repeating the current priority preserves the timestamp.
+
+Missing, null or unknown priorities and extra fields return 400. Missing or
+invalid credentials return 401. Customers receive 403 even on their own
+tickets. Staff receive 404 for a missing ticket.
