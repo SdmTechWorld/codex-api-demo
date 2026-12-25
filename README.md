@@ -246,3 +246,21 @@ the same assignment preserves the timestamp.
 Missing fields, extra fields and malformed IDs return 400. Missing or invalid
 credentials return 401 and customers receive 403. An unknown ticket or user
 returns 404. A customer or administrator as the target returns 409.
+
+## Change ticket status
+
+Agents and administrators can send `PATCH /api/v1/tickets/{id}/status`
+with a bearer token and exactly one field.
+
+```json
+{"status":"IN_PROGRESS"}
+```
+
+Follow `OPEN → IN_PROGRESS → RESOLVED → CLOSED`. To reopen a RESOLVED or
+CLOSED ticket, send `{"status":"OPEN"}`. The assignee and priority stay
+unchanged. Success returns 200 with the saved ticket. Repeating the current
+status preserves `updatedAt`.
+
+An unknown status or malformed request returns 400. A known status that
+would violate the workflow returns 409. Missing or invalid credentials
+return 401, customers receive 403 and a missing ticket returns 404 for staff.

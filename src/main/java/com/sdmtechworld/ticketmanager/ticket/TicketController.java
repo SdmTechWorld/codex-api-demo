@@ -6,6 +6,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -76,6 +77,25 @@ class TicketController {
     @GetMapping("/{id}")
     TicketResponse detail(@AuthenticationPrincipal UserResponse actor, @PathVariable String id) {
         return service.find(actor, parseId(id)).orElseThrow(TicketNotFound::new);
+    }
+
+    record StatusRequest(@NotBlank String status) {}
+
+    @PatchMapping("/{id}/status")
+    TicketResponse changeStatus(@AuthenticationPrincipal UserResponse actor, @PathVariable String id,
+                                @Valid @RequestBody StatusRequest request) {
+        TicketStatus status;
+        try {
+            status = TicketStatus.valueOf(request.status());
+        } catch (IllegalArgumentException invalid) {
+            throw new InvalidInput("status", "Expected OPEN, IN_PROGRESS, RESOLVED or CLOSED.");
+        }
+        return service.changeStatus(actor.id(), parseId(id), status).orElseThrow(TicketNotFound::new);
+    }
+
+    @ExceptionHandler
+    ProblemDetail invalidTransition(Ticket.InvalidTransition error) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, "Ticket status transition is not allowed.");
     }
 
     @PatchMapping("/{id}/assign")

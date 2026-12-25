@@ -457,4 +457,61 @@ class TicketApiTest extends PostgresTestSupport {
             assertThat(users.findById(target).orElseThrow().getRole()).isEqualTo(assigned ? Role.AGENT : Role.CUSTOMER);
         }
     }
+
+    private HttpResponse<String> status(String token, UUID id, String value) throws Exception {
+        return patch(token, "tickets/" + id + "/status", "{\"status\":\"" + value + "\"}");
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Role.class, names = {"AGENT", "ADMIN"})
+    void staffCanCompleteAndReopenAssignedTickets(Role role) throws Exception {
+        var token = authenticate(role);
+        var id = ownTicket();
+        assertThat(assign(token, id, agent()).statusCode()).isEqualTo(200);
+        var previous = stored(id);
+        for (var next : List.of("IN_PROGRESS", "RESOLVED", "OPEN", "IN_PROGRESS", "RESOLVED", "CLOSED", "OPEN")) {
+            var response = status(token, id, next);
+            assertThat(response.statusCode()).isEqualTo(200);
+            var result = json.readValue(response.body(), TicketResponse.class);
+            assertThat(result.status().name()).isEqualTo(next);
+            assertThat(result.updatedAt()).isAfter(previous.updatedAt());
+            assertThat(result).usingRecursiveComparison().ignoringFields("status", "updatedAt").isEqualTo(previous);
+            var repeat = status(token, id, next);
+            assertThat(repeat.statusCode()).isEqualTo(200);
+            assertThat(json.readValue(repeat.body(), TicketResponse.class)).isEqualTo(result);
+            assertThat(stored(id)).isEqualTo(result);
+            previous = result;
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"OPEN:RESOLVED", "OPEN:CLOSED", "IN_PROGRESS:OPEN", "IN_PROGRESS:CLOSED",
+            "RESOLVED:IN_PROGRESS", "CLOSED:IN_PROGRESS", "CLOSED:RESOLVED"})
+    void rejectsForbiddenTransitionsWithoutWriting(String transition) throws Exception {
+        var token = authenticate(Role.AGENT);
+        var id = ownTicket();
+        var states = transition.split(":");
+        database.update("UPDATE tickets SET status = ? WHERE id = ?", states[0], id);
+        var before = stored(id);
+        var response = status(token, id, states[1]);
+        assertThat(response.statusCode()).isEqualTo(409);
+        assertThat(response.headers().firstValue("Content-Type").orElseThrow()).startsWith("application/problem+json");
+        assertThat(stored(id)).isEqualTo(before);
+    }
+
+    @Test
+    void rejectsMalformedOrUnauthorizedStatusUpdates() throws Exception {
+        var token = authenticate(Role.ADMIN);
+        var id = ownTicket();
+        var before = stored(id);
+        for (var body : List.of("{}", "{\"status\":null}", "{\"status\":1}", "{\"status\":\"UNKNOWN\"}",
+                "{\"status\":\"in_progress\"}", "{\"status\":\"IN_PROGRESS\",\"assignedTo\":null}")) {
+            assertThat(patch(token, "tickets/" + id + "/status", body).statusCode()).as(body).isEqualTo(400);
+        }
+        assertThat(status(token, UUID.randomUUID(), "IN_PROGRESS").statusCode()).isEqualTo(404);
+        assertThat(status(null, id, "IN_PROGRESS").statusCode()).isEqualTo(401);
+        database.update("UPDATE users SET role = 'CUSTOMER' WHERE id = ?", creatorId);
+        assertThat(status(token, id, "IN_PROGRESS").statusCode()).isEqualTo(403);
+        assertThat(stored(id)).isEqualTo(before);
+    }
 }
