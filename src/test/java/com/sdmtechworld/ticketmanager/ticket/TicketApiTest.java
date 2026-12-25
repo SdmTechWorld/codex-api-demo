@@ -7,6 +7,8 @@ import java.net.http.HttpResponse;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -63,10 +65,12 @@ class TicketApiTest extends PostgresTestSupport {
     void cleanup() {
         if (other != null) {
             database.update("DELETE FROM tickets WHERE created_by = ?", other.getId());
-            users.delete(other);
         }
         if (creatorId != null) {
             database.update("DELETE FROM tickets WHERE created_by = ?", creatorId);
+            if (other != null) {
+                users.delete(other);
+            }
             users.deleteById(creatorId);
         }
     }
@@ -358,5 +362,99 @@ class TicketApiTest extends PostgresTestSupport {
         assertThat(delete(token, UUID.randomUUID().toString()).statusCode()).isEqualTo(403);
         assertThat(tickets.existsById(id)).isTrue();
         assertThat(commentCount(id)).isOne();
+    }
+
+    private HttpResponse<String> patch(String token, String path, String body) throws Exception {
+        var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/" + path))
+                .header("Content-Type", "application/json")
+                .method("PATCH", HttpRequest.BodyPublishers.ofString(body));
+        if (token != null) {
+            request.header("Authorization", "Bearer " + token);
+        }
+        try (var client = HttpClient.newHttpClient()) {
+            return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
+        }
+    }
+
+    private UUID agent() {
+        other = users.save(new User("Lee", "agent@example.org", "test-hash", Role.AGENT));
+        return other.getId();
+    }
+
+    private HttpResponse<String> assign(String token, UUID id, UUID target) throws Exception {
+        return patch(token, "tickets/" + id + "/assign", "{\"assignedTo\":" + json.writeValueAsString(target) + "}");
+    }
+
+    @Test
+    void agentCanAssignReplaceAndClearOnAClosedTicket() throws Exception {
+        var token = authenticate(Role.AGENT);
+        var id = ownTicket();
+        database.update("UPDATE tickets SET status = 'CLOSED' WHERE id = ?", id);
+        var initial = stored(id);
+        var previous = initial;
+        for (UUID target : new UUID[]{creatorId, agent(), null}) {
+            var response = assign(token, id, target);
+            assertThat(response.statusCode()).isEqualTo(200);
+            var saved = json.readValue(response.body(), TicketResponse.class);
+            assertThat(saved.assignedTo()).isEqualTo(target);
+            assertThat(saved.updatedAt()).isAfter(previous.updatedAt());
+            assertThat(saved).usingRecursiveComparison().ignoringFields("assignedTo", "updatedAt").isEqualTo(initial);
+            var repeat = assign(token, id, target);
+            assertThat(repeat.statusCode()).isEqualTo(200);
+            assertThat(json.readValue(repeat.body(), TicketResponse.class)).isEqualTo(saved);
+            var read = get(token, "/api/v1/tickets/" + id);
+            assertThat(json.readValue(read.body(), TicketResponse.class)).isEqualTo(saved);
+            previous = saved;
+        }
+    }
+
+    @Test
+    void invalidRequestsCannotClearOrReplaceAnAssignment() throws Exception {
+        var token = authenticate(Role.ADMIN);
+        var id = ownTicket();
+        assertThat(assign(token, id, agent()).statusCode()).isEqualTo(200);
+        var before = stored(id);
+        for (var body : List.of("{}", "{\"assignedTo\":\"\"}", "{\"assignedTo\":\"1-2-3-4-5\"}",
+                "{\"assignedTo\":123}", "{\"assignedTo\":null,\"priority\":\"LOW\"}")) {
+            assertThat(patch(token, "tickets/" + id + "/assign", body).statusCode()).as(body).isEqualTo(400);
+        }
+        assertThat(assign(token, id, creatorId).statusCode()).isEqualTo(409);
+        assertThat(assign(token, id, UUID.randomUUID()).statusCode()).isEqualTo(404);
+        assertThat(assign(token, UUID.randomUUID(), null).statusCode()).isEqualTo(404);
+        assertThat(stored(id)).isEqualTo(before);
+    }
+
+    @Test
+    void rejectsCustomerAssigneesAndUnauthorizedCallers() throws Exception {
+        var token = authenticate(Role.AGENT);
+        var id = anotherCustomersTicket().getId();
+        var before = stored(id);
+        assertThat(assign(token, id, other.getId()).statusCode()).isEqualTo(409);
+        assertThat(assign(null, id, creatorId).statusCode()).isEqualTo(401);
+        database.update("UPDATE users SET role = 'CUSTOMER' WHERE id = ?", creatorId);
+        assertThat(assign(token, id, null).statusCode()).isEqualTo(403);
+        assertThat(stored(id)).isEqualTo(before);
+    }
+
+    @Test
+    void assignmentAndDemotionCannotBothSucceed() throws Exception {
+        var token = authenticate(Role.ADMIN);
+        var id = ownTicket();
+        var target = agent();
+        var start = new CyclicBarrier(2);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var assignment = pool.submit(() -> {
+                start.await();
+                return assign(token, id, target).statusCode();
+            });
+            var demotion = pool.submit(() -> {
+                start.await();
+                return patch(token, "users/" + target + "/role", "{\"role\":\"CUSTOMER\"}").statusCode();
+            });
+            assertThat(List.of(assignment.get(), demotion.get())).containsExactlyInAnyOrder(200, 409);
+            boolean assigned = assignment.get() == 200;
+            assertThat(stored(id).assignedTo()).isEqualTo(assigned ? target : null);
+            assertThat(users.findById(target).orElseThrow().getRole()).isEqualTo(assigned ? Role.AGENT : Role.CUSTOMER);
+        }
     }
 }

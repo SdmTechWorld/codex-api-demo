@@ -17,6 +17,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -75,6 +76,23 @@ class TicketController {
     @GetMapping("/{id}")
     TicketResponse detail(@AuthenticationPrincipal UserResponse actor, @PathVariable String id) {
         return service.find(actor, parseId(id)).orElseThrow(TicketNotFound::new);
+    }
+
+    @PatchMapping("/{id}/assign")
+    TicketResponse assign(@AuthenticationPrincipal UserResponse actor, @PathVariable String id,
+                          @Valid @RequestBody AssignTicketRequest request) {
+        var target = request.assignedTo() == null ? null : UUID.fromString(request.assignedTo());
+        return service.assign(actor.id(), parseId(id), target).orElseThrow(TicketNotFound::new);
+    }
+
+    @ExceptionHandler
+    ProblemDetail unknownAssignee(TicketService.UnknownAssignee error) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, "Assignee not found.");
+    }
+
+    @ExceptionHandler
+    ProblemDetail ineligible(TicketService.IneligibleAssignee error) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, "Only agents can be assigned tickets.");
     }
 
     @DeleteMapping("/{id}")
@@ -153,6 +171,6 @@ class TicketController {
     @ExceptionHandler(HttpMessageNotReadableException.class)
     ProblemDetail malformed() {
         return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST,
-                "Expected a title, description and optional priority.");
+                "Invalid ticket request body.");
     }
 }

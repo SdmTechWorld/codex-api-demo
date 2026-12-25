@@ -228,3 +228,21 @@ Success returns 204 with an empty body. A later GET or admin DELETE returns
 404. An invalid UUID returns 400 for administrators. Missing or invalid
 credentials return 401. Customers and agents receive 403 regardless of
 whether the ticket exists or who created it.
+
+## Assign a ticket
+
+Agents and administrators can send `PATCH /api/v1/tickets/{id}/assign`
+with a bearer token in any ticket state. Supply exactly one field.
+
+```json
+{"assignedTo":"550e8400-e29b-41d4-a716-446655440000"}
+```
+
+Use an agent's UUID to assign or replace the current agent. Send
+`{"assignedTo":null}` to clear the assignment. Success returns 200 and
+the saved ticket. Only `assignedTo` and `updatedAt` can change. Repeating
+the same assignment preserves the timestamp.
+
+Missing fields, extra fields and malformed IDs return 400. Missing or invalid
+credentials return 401 and customers receive 403. An unknown ticket or user
+returns 404. A customer or administrator as the target returns 409.
