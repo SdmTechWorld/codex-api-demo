@@ -44,8 +44,8 @@ class TicketController {
     @GetMapping
     TicketPage list(@AuthenticationPrincipal UserResponse actor,
                     @RequestParam MultiValueMap<String, String> params) {
-        if (!Set.of("page", "size").containsAll(params.keySet())) {
-            throw new InvalidInput("query", "Only page and size are supported.");
+        if (!Set.of("page", "size", "q").containsAll(params.keySet())) {
+            throw new InvalidInput("query", "Only page, size and q are supported.");
         }
         int page = number(params, "page", 0);
         int size = number(params, "size", 20);
@@ -55,8 +55,23 @@ class TicketController {
         if ((long) page * size > Integer.MAX_VALUE) {
             throw new InvalidInput("page", "Page offset is too large.");
         }
-        var result = service.list(actor, page, size);
+        var result = service.list(actor, searchTerm(params), page, size);
         return new TicketPage(result.getContent(), page, size, result.getTotalElements(), result.getTotalPages());
+    }
+
+    private String searchTerm(MultiValueMap<String, String> params) {
+        var values = params.get("q");
+        if (values == null) {
+            return null;
+        }
+        if (values.size() != 1) {
+            throw new InvalidInput("q", "Supply a single search term.");
+        }
+        var term = values.getFirst().strip();
+        if (term.isEmpty() || term.indexOf(0) >= 0 || term.codePointCount(0, term.length()) > 100) {
+            throw new InvalidInput("q", "Use 1 to 100 characters without null bytes.");
+        }
+        return term;
     }
 
     private int number(MultiValueMap<String, String> params, String field, int defaultValue) {

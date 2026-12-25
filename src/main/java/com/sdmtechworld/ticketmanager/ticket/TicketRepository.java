@@ -23,5 +23,13 @@ public interface TicketRepository extends JpaRepository<Ticket, UUID> {
 
     Page<Ticket> findByCreatedById(UUID creatorId, Pageable pageable);
 
+    @Query("""
+            select t from Ticket t
+            where (:staff = true or t.createdBy.id = :actorId)
+              and (locate(lower(:term), lower(t.title)) > 0
+                or locate(lower(:term), lower(t.description)) > 0)
+            """)
+    Page<Ticket> searchVisible(UUID actorId, boolean staff, String term, Pageable pageable);
+
     boolean existsByAssignedToId(UUID userId);
 }

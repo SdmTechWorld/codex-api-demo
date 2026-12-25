@@ -106,8 +106,12 @@ class TicketService {
     }
 
     @Transactional(readOnly = true)
-    public Page<TicketResponse> list(UserResponse actor, int page, int size) {
+    public Page<TicketResponse> list(UserResponse actor, String term, int page, int size) {
         var pageable = PageRequest.of(page, size, Sort.by(Sort.Order.desc("createdAt"), Sort.Order.asc("id")));
+        if (term != null) {
+            boolean staff = actor.role() == Role.AGENT || actor.role() == Role.ADMIN;
+            return tickets.searchVisible(actor.id(), staff, term, pageable).map(TicketResponse::from);
+        }
         var visible = switch (actor.role()) {
             case CUSTOMER -> tickets.findByCreatedById(actor.id(), pageable);
             case AGENT, ADMIN -> tickets.findAll(pageable);
