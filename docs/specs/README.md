@@ -44,4 +44,4 @@ Return RFC 9457 Problem Details as `application/problem+json`. Use 400 for inval
 
 ## Product decisions for review
 
-The draft permits comments after closure. Dashboard workloads exclude resolved and closed tickets. Review these choices before implementing the affected tasks.
+Dashboard workloads exclude resolved and closed tickets. Review these choices before implementing the affected tasks.
