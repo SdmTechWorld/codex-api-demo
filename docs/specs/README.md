@@ -41,7 +41,3 @@ Return RFC 9457 Problem Details as `application/problem+json`. Use 400 for inval
 - Publish /v3/api-docs and /swagger-ui/index.html in local development only. Document bearer authentication, public exceptions, permissions, request and response schemas, page bounds and error examples.
 - Compare the generated OpenAPI paths, methods and status codes against integration tests. Exercise registration, login, ticket creation and filtered listing through Swagger UI.
 - Verify malformed requests and security failures use the same error format. Check production configuration disables documentation routes.
-
-## Product decisions for review
-
-Dashboard workloads exclude resolved and closed tickets. Review these choices before implementing the affected tasks.

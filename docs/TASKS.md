@@ -58,7 +58,7 @@ Work in phase order unless dependencies are already met. Each task includes its 
 - [x] P6-02 Combine status, priority and assignee filters, including unassigned tickets.
 - [x] P6-03 Add bounded pagination, allowed sort fields and a deterministic tie-breaker.
 - [x] P6-04 Specify dashboard permissions and count tickets by status and priority.
-- [ ] P6-05 Report unassigned totals and per-agent workloads. Test empty and mixed datasets.
+- [x] P6-05 Report unassigned totals and per-agent workloads. Test empty and mixed datasets.
 
 **Done when** filters, page totals and dashboard counts match authorized fixture data.
 

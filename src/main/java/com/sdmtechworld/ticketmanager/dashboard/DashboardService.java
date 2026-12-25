@@ -1,6 +1,7 @@
 package com.sdmtechworld.ticketmanager.dashboard;
 
 import java.util.EnumMap;
+import java.util.List;
 import java.util.UUID;
 
 import org.springframework.context.annotation.Profile;
@@ -17,6 +18,8 @@ import com.sdmtechworld.ticketmanager.user.UserRepository;
 @Service
 @Profile("!default")
 class DashboardService {
+    private static final List<TicketStatus> ACTIVE = List.of(TicketStatus.OPEN, TicketStatus.IN_PROGRESS);
+
     private final UserRepository users;
     private final DashboardRepository dashboard;
 
@@ -41,7 +44,8 @@ class DashboardService {
             byPriority.merge(group.getPriority(), count, Long::sum);
             total += count;
         }
-        return new DashboardStats(total, byStatus, byPriority);
+        long unassigned = dashboard.countByAssignedToIsNullAndStatusIn(ACTIVE);
+        return new DashboardStats(total, byStatus, byPriority, unassigned, dashboard.workloads(ACTIVE));
     }
 
     private static <E extends Enum<E>> EnumMap<E, Long> zeroCounts(Class<E> type) {
