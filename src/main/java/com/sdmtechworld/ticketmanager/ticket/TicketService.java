@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.sdmtechworld.ticketmanager.security.AccessPolicy;
 import com.sdmtechworld.ticketmanager.security.AccessPolicy.Action;
+import com.sdmtechworld.ticketmanager.user.Role;
 import com.sdmtechworld.ticketmanager.user.UserRepository;
 import com.sdmtechworld.ticketmanager.user.UserResponse;
 
@@ -25,6 +26,27 @@ class TicketService {
     TicketService(TicketRepository tickets, UserRepository users) {
         this.tickets = tickets;
         this.users = users;
+    }
+
+    static class UnknownAssignee extends RuntimeException {}
+    static class IneligibleAssignee extends RuntimeException {}
+
+    @Transactional
+    public Optional<TicketResponse> assign(UUID actorId, UUID id, UUID targetId) {
+        // Role changes lock the same user row before checking for assigned tickets.
+        var target = targetId == null ? null : users.findByIdForUpdate(targetId).orElseThrow(UnknownAssignee::new);
+        var actor = users.findById(actorId).orElse(null);
+        if (!AccessPolicy.allows(actor, Action.ASSIGN, null)) {
+            throw new AccessDeniedException("Staff access required.");
+        }
+        if (target != null && target.getRole() != Role.AGENT) {
+            throw new IneligibleAssignee();
+        }
+        return tickets.findForUpdateById(id).map(ticket -> {
+            ticket.assignTo(target);
+            tickets.flush();
+            return TicketResponse.from(ticket);
+        });
     }
 
     @Transactional
