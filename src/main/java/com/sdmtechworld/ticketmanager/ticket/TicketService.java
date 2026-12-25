@@ -28,6 +28,19 @@ class TicketService {
         this.users = users;
     }
 
+    @Transactional
+    public Optional<TicketResponse> changeStatus(UUID actorId, UUID id, TicketStatus status) {
+        var actor = users.findById(actorId).orElse(null);
+        if (!AccessPolicy.allows(actor, Action.CHANGE_STATUS, null)) {
+            throw new AccessDeniedException("Staff access required.");
+        }
+        return tickets.findForUpdateById(id).map(ticket -> {
+            ticket.changeStatus(status);
+            tickets.flush();
+            return TicketResponse.from(ticket);
+        });
+    }
+
     static class UnknownAssignee extends RuntimeException {}
     static class IneligibleAssignee extends RuntimeException {}
 

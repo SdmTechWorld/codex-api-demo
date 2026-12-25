@@ -71,6 +71,24 @@ public class Ticket {
         this.description = description;
     }
 
+    static class InvalidTransition extends RuntimeException {}
+
+    void changeStatus(TicketStatus next) {
+        if (status == next) {
+            return;
+        }
+        boolean allowed = switch (status) {
+            case OPEN -> next == TicketStatus.IN_PROGRESS;
+            case IN_PROGRESS -> next == TicketStatus.RESOLVED;
+            case RESOLVED -> next == TicketStatus.CLOSED || next == TicketStatus.OPEN;
+            case CLOSED -> next == TicketStatus.OPEN;
+        };
+        if (!allowed) {
+            throw new InvalidTransition();
+        }
+        status = next;
+    }
+
     public void assignTo(User assignee) {
         this.assignedTo = assignee;
     }
