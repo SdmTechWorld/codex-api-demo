@@ -81,6 +81,9 @@ continues to report process health.
 
 ## Explore the local API
 
+Follow the [curl walkthrough](docs/API.md) to create a ticket, filter results,
+page through matches and diagnose errors.
+
 Start the application with the `local` profile as described above. Open
 [Swagger UI](http://localhost:8080/swagger-ui/index.html) or download the
 [OpenAPI contract](http://localhost:8080/v3/api-docs). The documentation
