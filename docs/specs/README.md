@@ -41,3 +41,23 @@ Return RFC 9457 Problem Details as `application/problem+json`. Use 400 for inval
 - Publish /v3/api-docs and /swagger-ui/index.html in local development only. Document bearer authentication, public exceptions, permissions, request and response schemas, page bounds and error examples.
 - Compare the generated OpenAPI paths, methods and status codes against integration tests. Exercise registration, login, ticket creation and filtered listing through Swagger UI.
 - Verify malformed requests and security failures use the same error format. Check production configuration disables documentation routes.
+
+## Request validation checklist
+
+Apply these checks after route authorization. Send one JSON object with unique
+keys. Reject trailing values and scalar coercion into text fields. Use the
+full 8-4-4-4-12 hexadecimal UUID format in paths, assignment requests and
+assignee filters. The literal `unassigned` is also valid in the filter.
+
+| Request | Rules | Regression tests |
+|---|---|---|
+| Registration and login | Validate required credentials, preserve password whitespace and reject extra fields such as role | RegistrationTest, LoginTest |
+| User list and role change | Bound page and size, validate target UUID and require one exact role | UserManagementTest |
+| Ticket creation and edits | Require trimmed title and description, reject protected fields, default priority only when omitted on creation | TicketDtoTest, TicketApiTest |
+| Assignment, status and priority | Require the indicated field alone. Only assignedTo may be null. Validate enum names and UUIDs | TicketApiTest |
+| Ticket reads and deletion | Validate path IDs, single filter values, sort options and pagination bounds | TicketApiTest |
+| Comment creation and listing | Validate parent UUID, trimmed content and pagination. Reject supplied author and timestamp | CommentApiTest |
+| Dashboard | Reject query parameters | DashboardApiTest |
+
+`RequestValidationTest` exercises malformed bodies, duplicate keys, trailing
+values, abbreviated identifiers and failed writes over HTTP.

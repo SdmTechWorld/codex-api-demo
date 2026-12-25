@@ -101,6 +101,19 @@ nonzero exit indicates failure. Normal application startup never provisions
 accounts. See the [role matrix](docs/specs/04-user-management.md) for access
 rules and resource ownership requirements.
 
+## Request validation
+
+Send one JSON object per write request. Duplicate keys, trailing JSON values,
+unknown fields and invalid field types return 400. Only the assignment
+endpoint accepts an explicit null, to clear `assignedTo`.
+
+Use full UUIDs with hexadecimal groups of 8-4-4-4-12 digits. Uppercase and
+lowercase hex digits are accepted. Malformed identifiers return 400. A
+well-formed identifier can still refer to a missing or hidden resource (404).
+
+See the [validation checklist](docs/specs/README.md#request-validation-checklist)
+for endpoint-specific rules and regression coverage.
+
 ## Customer registration
 
 With PostgreSQL running, start the API using the local or compose profile.
