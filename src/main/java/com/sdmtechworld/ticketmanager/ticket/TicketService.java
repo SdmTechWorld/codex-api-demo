@@ -2,6 +2,7 @@ package com.sdmtechworld.ticketmanager.ticket;
 
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 import org.springframework.context.annotation.Profile;
 import org.springframework.data.domain.Page;
@@ -30,12 +31,21 @@ class TicketService {
 
     @Transactional
     public Optional<TicketResponse> changeStatus(UUID actorId, UUID id, TicketStatus status) {
+        return updateWorkflow(actorId, id, Action.CHANGE_STATUS, ticket -> ticket.changeStatus(status));
+    }
+
+    @Transactional
+    public Optional<TicketResponse> changePriority(UUID actorId, UUID id, Priority priority) {
+        return updateWorkflow(actorId, id, Action.CHANGE_PRIORITY, ticket -> ticket.changePriority(priority));
+    }
+
+    private Optional<TicketResponse> updateWorkflow(UUID actorId, UUID id, Action action, Consumer<Ticket> update) {
         var actor = users.findById(actorId).orElse(null);
-        if (!AccessPolicy.allows(actor, Action.CHANGE_STATUS, null)) {
+        if (!AccessPolicy.allows(actor, action, null)) {
             throw new AccessDeniedException("Staff access required.");
         }
         return tickets.findForUpdateById(id).map(ticket -> {
-            ticket.changeStatus(status);
+            update.accept(ticket);
             tickets.flush();
             return TicketResponse.from(ticket);
         });

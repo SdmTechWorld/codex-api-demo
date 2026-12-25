@@ -79,6 +79,20 @@ class TicketController {
         return service.find(actor, parseId(id)).orElseThrow(TicketNotFound::new);
     }
 
+    record PriorityRequest(@NotBlank String priority) {}
+
+    @PatchMapping("/{id}/priority")
+    TicketResponse changePriority(@AuthenticationPrincipal UserResponse actor, @PathVariable String id,
+                                  @Valid @RequestBody PriorityRequest request) {
+        Priority priority;
+        try {
+            priority = Priority.valueOf(request.priority());
+        } catch (IllegalArgumentException invalid) {
+            throw new InvalidInput("priority", "Expected LOW, MEDIUM, HIGH or CRITICAL.");
+        }
+        return service.changePriority(actor.id(), parseId(id), priority).orElseThrow(TicketNotFound::new);
+    }
+
     record StatusRequest(@NotBlank String status) {}
 
     @PatchMapping("/{id}/status")

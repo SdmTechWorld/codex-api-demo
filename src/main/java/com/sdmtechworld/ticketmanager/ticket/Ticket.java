@@ -71,6 +71,10 @@ public class Ticket {
         this.description = description;
     }
 
+    void changePriority(Priority priority) {
+        this.priority = priority;
+    }
+
     static class InvalidTransition extends RuntimeException {}
 
     void changeStatus(TicketStatus next) {

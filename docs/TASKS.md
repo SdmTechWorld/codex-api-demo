@@ -46,7 +46,7 @@ Work in phase order unless dependencies are already met. Each task includes its 
 
 - [x] P5-01 Implement staff assignment and reassignment with agent eligibility checks.
 - [x] P5-02 Enforce OPEN → IN_PROGRESS → RESOLVED → CLOSED and reopening from RESOLVED or CLOSED to OPEN.
-- [ ] P5-03 Implement staff priority updates and reject unknown values.
+- [x] P5-03 Implement staff priority updates and reject unknown values.
 - [ ] P5-04 Add comments with server-derived author and timestamp after checking ticket access.
 - [ ] P5-05 List comments in stable chronological order with the same access checks.
 
