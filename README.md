@@ -79,6 +79,24 @@ Check `/actuator/health/readiness` for database availability. If PostgreSQL
 goes offline, readiness returns HTTP 503 while `/actuator/health/liveness`
 continues to report process health.
 
+## Explore the local API
+
+Start the application with the `local` profile as described above. Open
+[Swagger UI](http://localhost:8080/swagger-ui/index.html) or download the
+[OpenAPI contract](http://localhost:8080/v3/api-docs). The documentation
+routes are public in local development only. Other profiles disable them.
+
+1. Use **Try it out** on `POST /api/v1/auth/register` with a new local account.
+   Use a password of at least 12 characters and at most 72 UTF-8 bytes.
+2. Execute `POST /api/v1/auth/login` with the same email and password.
+3. Copy only the returned `accessToken` into **Authorize**. Swagger UI adds
+   the bearer prefix. Sign in again when the token expires.
+4. Create a ticket with `POST /api/v1/tickets`. Try the list endpoint with
+   `status=OPEN` and `assignedTo=unassigned`. The operation summaries describe
+   which roles can access each route.
+
+Swagger UI executes real requests against the local database. Use test data.
+
 ## Provision the first administrator
 
 Start PostgreSQL and export the three database variables described above.

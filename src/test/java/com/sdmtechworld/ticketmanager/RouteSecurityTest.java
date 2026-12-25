@@ -137,6 +137,9 @@ class RouteSecurityTest extends PostgresTestSupport {
         assertThat(registration.statusCode()).isEqualTo(201);
         var login = post("login", Map.of("email", EMAIL, "password", password));
         String token = json.readTree(login.body()).get("accessToken").asString();
+        for (var path : List.of("/v3/api-docs", "/swagger-ui/index.html", "/v3/api-docs/swagger-config")) {
+            assertThat(get(path, token).statusCode()).as(path).isEqualTo(403);
+        }
         var me = get(ME, token);
         assertThat(me.statusCode()).isEqualTo(200);
         assertThat(json.readTree(me.body())).isEqualTo(json.readTree(registration.body()));

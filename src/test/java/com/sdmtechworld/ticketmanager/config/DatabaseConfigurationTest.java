@@ -43,4 +43,14 @@ class DatabaseConfigurationTest {
                 assertThat(context.getStartupFailure())
                         .hasRootCauseMessage("Select only one database profile: local or compose"));
     }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"prod", "production", "compose", "default"})
+    void disablesDocumentationOutsideLocalDevelopment(String profile) {
+        runner.withPropertyValues("spring.profiles.active=" + profile).run(context -> {
+            var environment = context.getEnvironment();
+            assertThat(environment.getProperty("springdoc.api-docs.enabled")).isEqualTo("false");
+            assertThat(environment.getProperty("springdoc.swagger-ui.enabled")).isEqualTo("false");
+        });
+    }
 }
