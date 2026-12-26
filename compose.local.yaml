@@ -1,0 +1,5 @@
+# For running Spring from the host with the local profile.
+services:
+  db:
+    ports:
+      - "127.0.0.1:5432:5432"
