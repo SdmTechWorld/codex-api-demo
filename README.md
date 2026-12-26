@@ -22,6 +22,22 @@ On Windows use `mvnw.cmd`. In another terminal run
 `curl -fsS http://localhost:8080/actuator/health` and check that the response contains `"status":"UP"`.
 Stop the server with Ctrl+C. The default profile serves health checks without a database.
 
+## Pull request checks
+
+[GitHub Actions](.github/workflows/verify.yml) runs `./mvnw -B verify` on
+Ubuntu with Temurin 21 and Docker. PostgreSQL Testcontainers and generated
+test signing keys keep the tests independent of deployment credentials.
+
+After Maven succeeds, `python3 scripts/check_reports.py` checks the required
+suite names against Surefire and Failsafe XML. Update `REQUIRED` when adding
+a mandatory suite or renaming one. A missing, empty, skipped or failing
+required suite fails verification. Run `python3 -B -m unittest discover -s scripts`
+to test the checker.
+
+Download `maven-test-reports` from the Actions run summary to inspect any
+reports produced, including on failed runs. If compilation fails before tests
+start, use the build log instead.
+
 ## Cloud workspace
 
 If the home directory is read-only and Maven requires the cloud proxy, use

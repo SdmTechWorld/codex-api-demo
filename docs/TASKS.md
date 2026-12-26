@@ -75,7 +75,7 @@ Work in phase order unless dependencies are already met. Each task includes its 
 
 - [x] P8-01 Exercise registration through ticket creation, assignment, comments, resolution and reopening against PostgreSQL.
 - [x] P8-02 Verify cross-role denial, ownership isolation and migration behavior in integration tests.
-- [ ] P8-03 Run Maven verification on GitHub pull requests with Java 21 and Docker. Preserve test reports.
+- [x] P8-03 Run Maven verification on GitHub pull requests with Java 21 and Docker. Preserve test reports.
 - [ ] P8-04 Package a non-root application image and wire it into Compose with database readiness checks.
 - [ ] P8-05 Smoke-test a fresh Compose startup, restart with retained data and document shutdown and troubleshooting.
 
