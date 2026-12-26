@@ -2,6 +2,7 @@
 
 Java 21 and Spring Boot 4.1.4. The initial application serves a health endpoint.
 Track ticket features and database migrations in the [task list](docs/TASKS.md).
+See the [React integration backlog](docs/REACT-BACKLOG.md) for planned API changes and related frontend tasks.
 
 Start with the [original design and future improvements](docs/DESIGN.md) and the [contributor workflow](AGENTS.md).
 See the [feature specifications](docs/specs/README.md) for proposed API contracts and acceptance criteria.

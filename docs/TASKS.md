@@ -80,3 +80,17 @@ Work in phase order unless dependencies are already met. Each task includes its 
 - [x] P8-05 Smoke-test a fresh Compose startup, restart with retained data and document shutdown and troubleshooting.
 
 **Done when** CI passes and a fresh deployment completes the ticket workflow using documented commands.
+
+## React integration backlog
+
+Deferred work outside phases 1–8. See the [acceptance criteria and frontend dependencies](REACT-BACKLOG.md).
+Check each item only after its implementation and tests have been verified.
+
+- [ ] [BE-01](REACT-BACKLOG.md#be-01) High · List assignable agents for staff.
+- [ ] [BE-02](REACT-BACKLOG.md#be-02) High · Include author names in comment responses.
+- [ ] [BE-03](REACT-BACKLOG.md#be-03) High · Include creator and assignee names in ticket responses.
+- [ ] [BE-04](REACT-BACKLOG.md#be-04) High · Add secure refresh-cookie rotation and logout.
+- [ ] [BE-05](REACT-BACKLOG.md#be-05) Medium · Record and expose ticket status history.
+- [ ] [BE-06](REACT-BACKLOG.md#be-06) Medium · Deliver notifications to authorized recipients.
+- [ ] [BE-07](REACT-BACKLOG.md#be-07) Medium · Support private attachments.
+- [ ] [BE-08](REACT-BACKLOG.md#be-08) Low · Deliver live updates through SSE or WebSocket.

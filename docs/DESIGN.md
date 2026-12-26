@@ -110,6 +110,7 @@ The first milestone is a reproducible build that starts, connects to PostgreSQL,
 ## Possible improvements after the MVP
 
 These ideas are candidates for separate specifications. Each has a decision to settle before implementation.
+The [React integration backlog](REACT-BACKLOG.md) records priorities, open decisions and acceptance criteria for the web client.
 
 | Improvement | Design question |
 |---|---|
