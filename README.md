@@ -46,12 +46,42 @@ downloads under /workspace/.m2 and uses the host and port from HTTPS_PROXY.
 
 See [AGENTS.md](AGENTS.md) for development conventions.
 
+## Run the API and PostgreSQL in Compose
+
+Copy [.env.example](.env.example) to an ignored `.env` if needed. Set a
+unique database password and a stable `JWT_SIGNING_KEY` generated with
+`openssl rand -base64 32`. Keep the key private. Compose passes it only
+to the API at runtime.
+
+With JDK 21, Docker Compose v2 and port 8080 available, run from the repository root:
+
+```sh
+./mvnw -B clean verify
+docker compose up --build -d --wait
+curl -fsS http://localhost:8080/actuator/health/readiness
+```
+
+The image copies the verified JAR from `target/`. Repeat verification and
+rebuild after source changes. The Java 21 runtime runs as UID 10001.
+Compose waits for PostgreSQL to accept TCP connections before starting
+the API with the `compose` profile. Readiness returns HTTP 200 and
+`{"status":"UP"}` after migrations and database checks. Only the API
+publishes a host port. Use `docker compose down` to retain the database volume.
+
+To check the image separately after verification, stop any service using
+port 8080 and run `./scripts/test-api-image` with curl and OpenSSL installed.
+It creates a temporary Compose project with generated credentials, checks
+the JVM, runtime user, database isolation and API readiness, then removes
+its own containers, image and volume.
+
 ## Local PostgreSQL
 
 Copy [.env.example](.env.example) to an ignored `.env` file if you don't already
 have one. Set a unique local password and review the database and user names.
 Docker Compose v2 reads this file automatically. Run
-`docker compose up -d --wait db` to start PostgreSQL on 127.0.0.1:5432.
+`docker compose -f compose.yaml -f compose.local.yaml up -d --wait db`
+to publish PostgreSQL on 127.0.0.1:5432 for a host JVM or IDE. This
+database-only command does not require a signing key.
 Run `docker compose down` to stop it and retain the data. Initialization
 settings apply only when the data volume is empty.
 

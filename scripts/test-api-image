@@ -1,0 +1,21 @@
+#!/bin/sh
+# Run after ./mvnw verify with host port 8080 available.
+set -eu
+cd "$(dirname "$0")/.."
+project="tickets-image-$(openssl rand -hex 8)"
+compose() {
+    docker compose --env-file /dev/null -f compose.yaml -p "$project" "$@"
+}
+export POSTGRES_DB=test_tickets POSTGRES_USER=test_user
+POSTGRES_PASSWORD=$(openssl rand -hex 24)
+JWT_SIGNING_KEY=$(openssl rand -base64 32)
+export POSTGRES_PASSWORD JWT_SIGNING_KEY
+
+trap 'compose down -v --rmi local' EXIT
+compose up --build -d --wait --wait-timeout 180
+test "$(compose exec -T api id -u)" = 10001
+ports=$(docker port "$(compose ps -q db)")
+test -z "$ports"
+compose exec -T api java -version 2>&1 | grep -q 'version "21\.'
+curl --noproxy 127.0.0.1 -fsS http://127.0.0.1:8080/actuator/health/readiness | grep -q '"status":"UP"'
+echo 'Non-root Java 21 API ready with private PostgreSQL'

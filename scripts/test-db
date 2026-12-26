@@ -3,7 +3,7 @@ set -eu
 cd "$(dirname "$0")/.."
 project="tickets-test-$(openssl rand -hex 8)"
 compose() {
-    docker compose --env-file /dev/null -f compose.yaml -p "$project" "$@"
+    docker compose --env-file /dev/null -f compose.yaml -f compose.local.yaml -p "$project" "$@"
 }
 sql() {
     compose exec -T db sh -c '
