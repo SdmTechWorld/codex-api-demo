@@ -74,6 +74,68 @@ It creates a temporary Compose project with generated credentials, checks
 the JVM, runtime user, database isolation and API readiness, then removes
 its own containers, image and volume.
 
+### Smoke-test a fresh deployment
+
+After Maven verification, free port 8080 and run `./scripts/test-compose`
+from a Linux or macOS terminal with Python 3 and `pexpect` installed
+(`python3 -m pip install pexpect` in a virtual environment). The test uses
+a separate Compose project, generated credentials and a fresh database.
+It does not load your project `.env`.
+
+The test checks readiness, provisions an administrator, promotes an agent,
+and verifies that a second customer cannot read or comment on the owner's
+ticket. It checks assignment, comments, resolution, closure, reopening and
+dashboard counts. After recreating both containers, it signs in again and
+compares the complete ticket and ordered comments. It verifies the volume
+survives shutdown before removing its disposable project, including test data.
+
+### Stop and resume your stack
+
+```sh
+docker compose down
+docker compose up -d --wait
+docker compose ps
+curl -fsS http://localhost:8080/actuator/health/readiness
+```
+
+Use the same Compose project name, database settings and signing key.
+`down` retains the named PostgreSQL volume. **Avoid `down -v` on a stack
+whose data you need.** After restart, sign in again and read the previous
+ticket with `GET /api/v1/tickets/{id}` and its conversation with
+`GET /api/v1/tickets/{id}/comments` using the same bearer token. Run
+`docker compose down` when finished.
+
+### Diagnose startup failures
+
+Run `docker compose config -q` to check required database settings without
+printing the resolved configuration. Check `docker compose ps -a` for
+exited or unhealthy services. The following log summary prints only fixed
+diagnostic labels, excluding raw messages and credentials.
+
+```sh
+docker compose logs --no-color --tail=200 db api 2>&1 | awk '
+  /ready to accept connections/ {print "PostgreSQL ready"}
+  /authentication failed/ {print "Database authentication failed"}
+  /JWT_SIGNING_KEY/ {print "Check signing key"}
+  /FlywayValidateException|Migration .* failed|checksum mismatch/ {print "Check migrations"}
+  /Connection refused|Unable to obtain connection/ {print "Check database connectivity"}
+  /Started TicketManagerApplication/ {print "API started"}
+'
+```
+
+- **Database unhealthy** — run `docker compose exec db sh -c 'pg_isready -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'`.
+  Check the original volume credentials. Changing `.env` does not reset
+  an initialized database password.
+- **API unhealthy** — compare `/actuator/health/liveness` with
+  `/actuator/health/readiness`. If only readiness fails, check database
+  connectivity. If the API exited, verify the Base64 signing key decodes
+  to at least 32 bytes and the database settings match. Recreate the
+  services with `docker compose up -d --wait` after configuration changes.
+- **Migration failure** — inspect the Flyway error privately, confirm the
+  image and database versions, and restore the original applied migration
+  files. Back up the database before a corrective migration. Reverify the
+  JAR and rebuild the image. Never share raw logs or resolved Compose settings.
+
 ## Local PostgreSQL
 
 Copy [.env.example](.env.example) to an ignored `.env` file if you don't already
@@ -148,7 +210,18 @@ Swagger UI executes real requests against the local database. Use test data.
 
 ## Provision the first administrator
 
-Start PostgreSQL and export the three database variables described above.
+For a running Compose stack, use an interactive terminal and the internal
+database hostname. This override applies only to the bootstrap process.
+
+```sh
+docker compose exec api sh -c '
+  export SPRING_DATASOURCE_URL="jdbc:postgresql://db:5432/$POSTGRES_DB"
+  exec java -jar /app/ticket-manager.jar bootstrap-admin
+'
+```
+
+For a host JVM, start [local PostgreSQL](#local-postgresql) and export
+the three database variables described above.
 Check that they point to the intended database. From a trusted interactive
 terminal on the database host, run the packaged application once.
 
