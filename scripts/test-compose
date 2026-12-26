@@ -1,0 +1,133 @@
+#!/usr/bin/env python3
+"""Exercise a disposable deployment after Maven verification."""
+
+import base64
+import http.client
+import json
+import os
+from pathlib import Path
+import secrets
+import subprocess
+
+import pexpect
+
+PROJECT = "tickets-smoke-" + secrets.token_hex(8)
+COMPOSE = ["docker", "compose", "--env-file", "/dev/null", "-f", "compose.yaml", "-p", PROJECT]
+UP = ["up", "-d", "--wait", "--wait-timeout", "180"]
+PASSWORD = secrets.token_hex(20)
+
+
+def compose(*args):
+    subprocess.run([*COMPOSE, *args], check=True)
+
+
+def check(condition, message):
+    if not condition:
+        raise RuntimeError(message)
+
+
+def bootstrap():
+    # Drive the real console prompts without putting the password in argv or logs.
+    args = [*COMPOSE[1:], "exec", "-e", "SPRING_DATASOURCE_URL=jdbc:postgresql://db:5432/smoke",
+            "api", "java", "-jar", "/app/ticket-manager.jar", "bootstrap-admin"]
+    with pexpect.spawn("docker", args, encoding="utf-8", timeout=120) as child:
+        for prompt, answer in [("Administrator name:", "Admin"), ("Email:", "admin@example.org"),
+                               ("Password:", PASSWORD), ("Initial administrator created.", None)]:
+            result = child.expect_exact([prompt, pexpect.EOF, pexpect.TIMEOUT])
+            check(result == 0, f"Bootstrap failed waiting for {prompt}")
+            if answer:
+                child.sendline(answer)
+        check(child.expect([pexpect.EOF, pexpect.TIMEOUT]) == 0, "Bootstrap did not exit")
+    check(child.exitstatus == 0, "Bootstrap failed")
+
+
+def request(method, path, token=None, body=None, expected=200):
+    headers = {"Content-Type": "application/json"}
+    if token:
+        headers["Authorization"] = "Bearer " + token
+    connection = http.client.HTTPConnection("127.0.0.1", 8080, timeout=20)
+    try:
+        connection.request(method, path, json.dumps(body) if body else None, headers)
+        response = connection.getresponse()
+        check(response.status == expected, f"{method} {path} expected {expected}, got {response.status}")
+        return json.load(response)
+    finally:
+        connection.close()
+
+
+def ready():
+    health = request("GET", "/actuator/health/readiness")
+    check(health["status"] == "UP", "API not ready")
+
+
+def login(name):
+    return request("POST", "/api/v1/auth/login", body={
+        "email": name + "@example.org", "password": PASSWORD
+    })["accessToken"]
+
+
+def workflow():
+    admin = login("admin")
+    ids = {}
+    for name in ("owner", "other", "agent"):
+        account = request("POST", "/api/v1/auth/register", body={
+            "name": name, "email": name + "@example.org", "password": PASSWORD
+        }, expected=201)
+        check(account["role"] == "CUSTOMER", "Unexpected registration role")
+        ids[name] = account["id"]
+    agent_id = ids["agent"]
+    request("PATCH", f"/api/v1/users/{agent_id}/role", admin, {"role": "AGENT"})
+    owner, other, agent = login("owner"), login("other"), login("agent")
+    ticket = request("POST", "/api/v1/tickets", owner, {
+        "title": "Dashboard unavailable", "description": "HTTP 500", "priority": "HIGH"
+    }, 201)
+    path = "/api/v1/tickets/" + ticket["id"]
+    check(ticket["createdBy"] == ids["owner"] and ticket["status"] == "OPEN", "Wrong initial ticket")
+    request("GET", path, other, expected=404)
+    request("POST", path + "/comments", other, {"content": "Hidden"}, 404)
+    request("PATCH", path + "/assign", agent, {"assignedTo": agent_id})
+    request("PATCH", path + "/status", agent, {"status": "IN_PROGRESS"})
+    comments = []
+    for name, token, message in [("agent", agent, "Still failing?"), ("owner", owner, "Yes")]:
+        comment = request("POST", path + "/comments", token, {"content": message}, 201)
+        check(comment["authorId"] == ids[name] and comment["content"] == message, "Wrong comment")
+        comments.append(comment)
+    for status in ("RESOLVED", "CLOSED", "OPEN"):
+        ticket = request("PATCH", path + "/status", agent, {"status": status})
+        check(ticket["status"] == status and ticket["assignedTo"] == agent_id, "Wrong ticket state")
+        stats = request("GET", "/api/v1/dashboard/stats", agent)
+        check(stats["total"] == stats["byStatus"][status] == 1, "Wrong dashboard counts")
+        check(stats["workloads"] == [{"agentId": agent_id, "active": int(status == "OPEN")}],
+              "Wrong agent workload")
+    return path, ticket, comments
+
+
+def main():
+    os.chdir(Path(__file__).resolve().parents[1])
+    os.environ.update(POSTGRES_DB="smoke", POSTGRES_USER="smoke", POSTGRES_PASSWORD=secrets.token_hex(24),
+                      JWT_SIGNING_KEY=base64.b64encode(secrets.token_bytes(32)).decode())
+    try:
+        compose(*UP, "--build")
+        ready()
+        print("Fresh stack ready", flush=True)
+        bootstrap()
+        path, ticket, comments = workflow()
+        print("Ticket workflow passed, recreating containers", flush=True)
+        compose("down")
+        compose(*UP)
+        ready()
+        owner = login("owner")
+        check(request("GET", path, owner) == ticket, "Ticket changed after restart")
+        history = request("GET", path + "/comments", owner)
+        check(history["totalElements"] == 2 and history["items"] == comments, "Comment history changed")
+        compose("down")
+        subprocess.run(["docker", "volume", "inspect", PROJECT + "_pgdata"],
+                       check=True, stdout=subprocess.DEVNULL)
+        print("Ticket, assignment, comments and volume retained")
+    finally:
+        # Only clean up this randomly named smoke project after checking retention.
+        compose("down", "-v", "--rmi", "local")
+
+
+if __name__ == "__main__":
+    main()
